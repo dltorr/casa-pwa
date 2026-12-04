@@ -4,6 +4,7 @@ import * as store from '../store.js';
 import { h, icon, field, empty, sectionTitle } from '../ui.js';
 import { VERSION } from '../version.js';
 import { FLOORS } from './casa.js';
+import { handle, reorderable } from '../components/reorder.js';
 import { BAR_SIZE, FIXED, info, order, setOrder, isHidden, setHidden, barRoutes, onTabsChange } from '../tabs.js';
 
 function connectionForm() {
@@ -109,6 +110,7 @@ function nameForm() {
 // barra inferior (se ven en azul); el resto, dentro de «Más».
 function tabsPanel() {
   const list = h('div', { class: 'tabs-list', 'data-noswipe': '' });
+  reorderable(list, { item: '.tab-card', onDrop: setOrder });
 
   const move = (route, delta) => {
     const o = order();
@@ -122,78 +124,25 @@ function tabsPanel() {
   function card(route, i, total, bar) {
     const [, ic, label] = info(route);
     const hidden = isHidden(route);
-    const handle = h('span', { class: 'tab-handle', 'aria-hidden': 'true' }, '≡');
     const sw = !FIXED.has(route) && h('input', { type: 'checkbox', class: 'switch', 'aria-label': 'Mostrar ' + label });
     if (sw) {
       sw.checked = !hidden;
       sw.addEventListener('change', () => setHidden(route, !sw.checked));
     }
-    const el = h('div', { class: 'tab-card' + (bar ? ' in-bar' : '') + (hidden ? ' is-hidden' : ''), 'data-route': route },
-      handle,
+    const el = h('div', { class: 'tab-card' + (bar ? ' in-bar' : '') + (hidden ? ' is-hidden' : ''), 'data-id': route },
+      handle('Arrastrar ' + label),
       h('span', { class: 'tab-row-name' }, icon(ic), h('span', {}, label)),
       h('span', { class: 'tab-arrows' },
         h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Subir ' + label, disabled: i === 0, onclick: () => move(route, -1) }, icon('chup')),
         h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Bajar ' + label, disabled: i === total - 1, onclick: () => move(route, 1) }, icon('chdown'))),
       sw || h('span', { class: 'switch-spacer' }));
-    dragFrom(handle, el);
     return el;
-  }
-
-  // Arrastre con el asa: solo se mueve la tarjeta que va en el dedo; una línea marca dónde
-  // caerá. El orden se calcula y se guarda AL SOLTAR. Si el sistema interrumpe el gesto
-  // (pointercancel, p. ej. Safari decide hacer scroll), se cancela y no se guarda nada.
-  const dropLine = h('div', { class: 'tab-drop', hidden: true });
-  function dragFrom(handle, el) {
-    handle.addEventListener('pointerdown', (e) => {
-      if (e.button > 0) return;
-      e.preventDefault();
-      try { handle.setPointerCapture(e.pointerId); } catch { /* sin captura */ }
-      const cards = [...list.querySelectorAll('.tab-card')];
-      const others = cards.filter((c) => c !== el);
-      const listTop = list.getBoundingClientRect().top;
-      // Posiciones fijas tomadas al empezar: durante el arrastre no cambia el orden de nada.
-      const mids = others.map((c) => { const r = c.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, mid: r.top + r.height / 2 }; });
-      const r0 = el.getBoundingClientRect();
-      const startY = e.clientY;
-      let target = cards.indexOf(el);
-      el.classList.add('dragging');
-
-      const onMove = (ev) => {
-        const dy = ev.clientY - startY;
-        el.style.transform = `translateY(${dy}px)`;
-        const mid = r0.top + r0.height / 2 + dy;
-        target = mids.filter((m) => m.mid < mid).length;   // cuántas quedan por encima
-        // Línea entre la tarjeta «target-1» y la «target» (de las demás)
-        const y = target === 0 ? mids[0].top - 5
-          : target >= mids.length ? mids[mids.length - 1].bottom + 3
-            : (mids[target - 1].bottom + mids[target].top) / 2 - 1;
-        dropLine.style.top = (y - listTop) + 'px';
-        dropLine.hidden = false;
-      };
-      const end = (save) => {
-        handle.removeEventListener('pointermove', onMove);
-        handle.removeEventListener('pointerup', onUp);
-        handle.removeEventListener('pointercancel', onCancel);
-        el.classList.remove('dragging');
-        el.style.transform = '';
-        dropLine.hidden = true;
-        if (!save) return;
-        const routes = others.map((c) => c.dataset.route);
-        routes.splice(target, 0, el.dataset.route);
-        if (routes.join() !== cards.map((c) => c.dataset.route).join()) setOrder(routes);
-      };
-      const onUp = () => end(true);
-      const onCancel = () => end(false);
-      handle.addEventListener('pointermove', onMove);
-      handle.addEventListener('pointerup', onUp);
-      handle.addEventListener('pointercancel', onCancel);
-    });
   }
 
   function paint() {
     const o = order();
     const bar = new Set(barRoutes());
-    list.replaceChildren(...o.map((r, i) => card(r, i, o.length, bar.has(r))), dropLine);
+    list.replaceChildren(...o.map((r, i) => card(r, i, o.length, bar.has(r))));
   }
   paint();
   const unsub = onTabsChange(paint);

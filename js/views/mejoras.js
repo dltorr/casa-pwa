@@ -3,6 +3,7 @@
 // Las hechas bajan al final en gris y se pueden seguir consultando.
 
 import * as store from '../store.js';
+import { handle, reorderable } from '../components/reorder.js';
 import { h, icon, sheet, field, empty, sectionTitle, today, auditLine } from '../ui.js';
 
 export const SECTION_OPTIONS = [
@@ -106,10 +107,11 @@ function mejoraSheet(id) {
   });
 }
 
-function row(m) {
+function row(m, drag = false) {
   const st = statusOf(m);
   const done = st === 'hecha';
-  return h('div', { class: 'row' + (done ? ' done faded' : '') },
+  return h('div', { class: 'row' + (done ? ' done faded' : ''), 'data-id': m.id },
+    drag ? handle('Arrastrar ' + m.name) : null,
     h('input', {
       type: 'checkbox', class: 'check', checked: done, 'aria-label': 'Hecha',
       onchange: (e) => setStatus(m.id, e.target.checked ? 'hecha' : 'nuevo'),
@@ -129,16 +131,26 @@ export default function render(root) {
   const doneTitle = sectionTitle('');
   const doneList = h('div', { class: 'list' });
 
+  // Las pendientes se ordenan a mano (campo «orden», compartido entre móviles); las que
+  // aún no tienen orden van detrás, por estado. Al soltar se numeran 0, 1, 2…
+  const ord = (m) => (typeof m.orden === 'number' ? m.orden : Infinity);
+  reorderable(pending, {
+    item: '.row[data-id]',
+    onDrop: (ids) => store.update('mejoras', (all) => {
+      ids.forEach((id, i) => { const x = all.find((m) => m.id === id); if (x) x.orden = i; });
+    }),
+  });
+
   function draw() {
     const all = store.get('mejoras') || [];
     const open = all.filter((m) => statusOf(m) !== 'hecha')
-      .sort((a, b) => STATUS_ORDER[statusOf(a)] - STATUS_ORDER[statusOf(b)]);
+      .sort((a, b) => (ord(a) - ord(b)) || (STATUS_ORDER[statusOf(a)] - STATUS_ORDER[statusOf(b)]));
     const closed = all.filter((m) => statusOf(m) === 'hecha')
       .sort((a, b) => (b.doneAt || '').localeCompare(a.doneAt || ''));
-    pending.replaceChildren(...(open.length ? open.map(row) : [empty('Sin mejoras pendientes.')]));
+    pending.replaceChildren(...(open.length ? open.map((m) => row(m, open.length > 1)) : [empty('Sin mejoras pendientes.')]));
     doneTitle.textContent = `Hechas (${closed.length})`;
     doneTitle.hidden = !closed.length;
-    doneList.replaceChildren(...closed.map(row));
+    doneList.replaceChildren(...closed.map((m) => row(m)));
   }
 
   root.append(h('div', { class: 'view' },
