@@ -15,6 +15,7 @@ import menu, { autoCheckMenu } from './views/menu.js';
 import semanal from './views/semanal.js';
 import mandos from './views/mandos.js';
 import rutina from './views/rutina.js';
+import combustible from './views/combustible.js';
 import { MAS, info, barRoutes, swipeRoutes, inBar, onTabsChange } from './tabs.js';
 import { sheet, field } from './ui.js';
 import { initConflicts } from './components/conflicts.js';
@@ -35,6 +36,7 @@ const ROUTES = {
   semanal:    { title: 'Menú semanal',       view: semanal },
   mandos:     { title: 'Mandos',             view: mandos },
   rutina:     { title: 'Rutina del peque',   view: rutina },
+  combustible:{ title: 'Combustible',        view: combustible },
 };
 
 

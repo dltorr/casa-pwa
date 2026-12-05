@@ -20,6 +20,7 @@ const DEFAULTS = {
   calendario: [],     // [{id, title, type, start, end, notes}]
   almacen: [],        // [{id, name, qty, desc, roomId, locationId}]
   mejoras: [],        // [{id, name, desc, section, newSection, status, blockedReason, done, doneAt}]
+  combustible: [],    // repostajes [{id, veh, fuel, date, km, litros, euros, lleno, gasolinera, name}]
   semanal: [],        // un elemento por día con algo escrito: [{id: 'AAAA-MM-DD', comida, cena}]
   config: { rooms: [] },               // rooms: [{id, name, code, pos: {floor, x, y}, locations: [{id, name}]}]
   mapa: { plan: null, devices: [] },   // futuro: devices [{id, name, kind, roomId, x, y, topic}]
@@ -87,7 +88,7 @@ export const getUserName = () => localStorage.getItem('casa:user') || '';
 export const setUserName = (n) => localStorage.setItem('casa:user', n.trim());
 
 // Autoría: en estas secciones cada elemento guarda quién y cuándo lo creó y lo modificó.
-const AUDITED = new Set(['batch', 'compra', 'tareas', 'calendario', 'almacen', 'mejoras']);
+const AUDITED = new Set(['batch', 'compra', 'tareas', 'calendario', 'almacen', 'mejoras', 'combustible']);
 
 function stamp(s, prev, next) {
   if (!AUDITED.has(s) || !Array.isArray(next)) return next;
