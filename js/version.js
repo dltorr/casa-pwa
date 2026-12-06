@@ -2,4 +2,4 @@
 //  - MAJOR: cambios importantes (solo con confirmación)
 //  - MINOR: cada funcionalidad nueva
 //  - BUGS:  correcciones
-export const VERSION = '3.0.0';
+export const VERSION = '3.1.0';

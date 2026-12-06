@@ -4,7 +4,7 @@ import * as store from '../store.js';
 import { h, icon, sheet, field, empty, sectionTitle, ymd, fmtDate, today, auditLine } from '../ui.js';
 import { taskRow } from './tareas.js';
 
-const TYPES = { visita: 'Visita', viaje: 'Viaje', otro: 'Otro' };
+const TYPES = { visita: 'Visita', viaje: 'Viaje', organizacion: 'Organización', otro: 'Otro' };
 const WEEKDAYS = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
 const UPCOMING_MAX = 30;   // cuántos eventos se listan en «Próximos eventos»
 
@@ -126,8 +126,10 @@ export default function render(root) {
         key === selected && 'sel'].filter(Boolean).join(' ');
       cells.push(h('button', { type: 'button', class: cls, onclick: () => { selected = key; draw(); } },
         h('span', { class: 'num' }, d.getDate()),
+        // Organización se marca con un asterisco; el resto de eventos, con el circulito.
         h('span', { class: 'dots' },
-          events.length ? h('i', { class: 'dot ev' }) : null,
+          events.some((e) => e.type === 'organizacion') ? h('i', { class: 'dot-star', 'aria-label': 'Organización' }, '*') : null,
+          events.some((e) => e.type !== 'organizacion') ? h('i', { class: 'dot ev' }) : null,
           tasks.length ? h('i', { class: 'dot task' }) : null)));
     }
     grid.replaceChildren(...WEEKDAYS.map((w) => h('span', { class: 'cal-wd' }, w)), ...cells);
