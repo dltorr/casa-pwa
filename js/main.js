@@ -16,6 +16,7 @@ import semanal from './views/semanal.js';
 import mandos from './views/mandos.js';
 import rutina from './views/rutina.js';
 import combustible from './views/combustible.js';
+import { refresh as refreshPush } from './push.js';
 import { MAS, info, barRoutes, swipeRoutes, inBar, onTabsChange } from './tabs.js';
 import { sheet, field } from './ui.js';
 import { initConflicts } from './components/conflicts.js';
@@ -216,6 +217,8 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) auto
 
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('/sw.js');
+  // Si este móvil tiene avisos activados, vuelve a publicar su suscripción al conectar.
+  store.onStatus((s) => { if (s.ok) refreshPush(); });
   navigator.serviceWorker.addEventListener('message', (e) => {
     if (e.data && e.data.type === 'update-ready') markUpdatePending();
   });

@@ -13,7 +13,7 @@ const ASSETS = [
   '/js/components/cardlist.js', '/js/components/conflicts.js',
   '/js/views/casa.js', '/js/views/tareas.js', '/js/views/batch.js', '/js/views/calendario.js',
   '/js/views/mas.js', '/js/views/compra.js', '/js/views/almacen.js', '/js/views/ajustes.js',
-  '/js/views/mejoras.js', '/js/views/menu.js', '/js/views/semanal.js', '/js/views/mandos.js', '/js/views/rutina.js', '/js/views/combustible.js', '/js/tabs.js', '/js/components/reorder.js',
+  '/js/views/mejoras.js', '/js/views/menu.js', '/js/views/semanal.js', '/js/views/mandos.js', '/js/views/rutina.js', '/js/views/combustible.js', '/js/tabs.js', '/js/push.js', '/js/components/reorder.js',
   '/img/plano-abajo.png', '/img/plano-arriba.jpg',
   '/icons/icon.svg', '/icons/icon-180.png', '/icons/icon-192.png', '/icons/icon-512.png',
 ];
@@ -71,5 +71,29 @@ self.addEventListener('fetch', (e) => {
       return cached;
     }
     return (await network) || (await cache.match(SHELL)) || Response.error();
+  })());
+});
+
+// ---------- Avisos (Web Push, los manda la Raspberry) ----------
+self.addEventListener('push', (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch { d = { body: e.data ? e.data.text() : '' }; }
+  e.waitUntil(self.registration.showNotification(d.title || 'Casa', {
+    body: d.body || '',
+    tag: d.tag || undefined,
+    icon: '/icons/icon-192.png',
+    badge: '/icons/icon-192.png',
+    data: { url: d.url || '/#/calendario' },
+  }));
+});
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const url = (e.notification.data && e.notification.data.url) || '/#/calendario';
+  e.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const w = wins.find((c) => 'focus' in c);
+    if (w) { await w.focus(); if ('navigate' in w) w.navigate(url); return; }
+    await self.clients.openWindow(url);
   })());
 });

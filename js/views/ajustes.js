@@ -5,6 +5,7 @@ import { h, icon, field, empty, sectionTitle } from '../ui.js';
 import { VERSION } from '../version.js';
 import { FLOORS } from './casa.js';
 import { handle, reorderable } from '../components/reorder.js';
+import * as push from '../push.js';
 import { BAR_SIZE, FIXED, info, order, setOrder, isHidden, setHidden, barRoutes, onTabsChange } from '../tabs.js';
 
 function connectionForm() {
@@ -105,6 +106,46 @@ function nameForm() {
   }, field('Nombre de quien usa este móvil', input), h('button', { class: 'btn primary block', type: 'submit' }, 'Guardar nombre'), saved);
 }
 
+// Avisos del calendario en este móvil (Web Push, los manda la Raspberry).
+function avisosPanel() {
+  const state = h('p', { class: 'hint' });
+  const msg = h('p', { class: 'hint', hidden: true });
+  const btn = h('button', { class: 'btn primary block', type: 'button' });
+  const test = h('button', { class: 'btn block', type: 'button', hidden: true }, 'Enviar un aviso de prueba');
+  let st = 'inactivo';
+  const say = (t) => { msg.textContent = t; msg.hidden = !t; };
+  async function paint() {
+    st = await push.status();
+    const text = {
+      activo: 'Activados en este móvil.',
+      inactivo: 'Desactivados en este móvil.',
+      denegado: 'El permiso de notificaciones está denegado. Actívalo en los ajustes del móvil para esta app.',
+      'no-soportado': push.isIOS() && !push.standalone()
+        ? 'Para recibir avisos, añade la app a la pantalla de inicio y ábrela desde ahí.'
+        : 'Este navegador no admite avisos.',
+    }[st];
+    state.textContent = text + (st !== 'no-soportado' && !push.serverReady() ? ' La Raspberry aún no ha publicado su clave de avisos.' : '');
+    btn.hidden = st === 'no-soportado' || st === 'denegado';
+    btn.textContent = st === 'activo' ? 'Desactivar avisos en este móvil' : 'Activar avisos en este móvil';
+    btn.className = 'btn block ' + (st === 'activo' ? '' : 'primary');
+    test.hidden = st !== 'activo';
+  }
+  btn.addEventListener('click', async () => {
+    btn.disabled = true; say('');
+    try {
+      if (st === 'activo') await push.disable(); else await push.enable();
+      say(st === 'activo' ? 'Avisos desactivados.' : 'Listo: este móvil recibirá los avisos del calendario.');
+    } catch (err) { say(err.message || String(err)); }
+    btn.disabled = false;
+    paint();
+  });
+  test.addEventListener('click', () => {
+    say(push.sendTest() ? 'Pedido a la Raspberry: debería llegar en unos segundos.' : 'Sin conexión con el servidor.');
+  });
+  paint();
+  return h('div', { class: 'panel' }, state, btn, test, msg);
+}
+
 // Pestañas de este móvil: tarjetas que se ordenan arrastrando el asa (≡) o con las
 // flechas, y un interruptor para mostrarlas u ocultarlas. Las 4 primeras activas van a la
 // barra inferior (se ven en azul); el resto, dentro de «Más».
@@ -180,6 +221,8 @@ export default function render(root) {
   root.append(h('div', { class: 'view' },
     sectionTitle('Tu nombre'),
     nameForm(),
+    sectionTitle('Avisos del calendario'),
+    avisosPanel(),
     sectionTitle('Pestañas'),
     tabs.el,
     sectionTitle('Conexión'),

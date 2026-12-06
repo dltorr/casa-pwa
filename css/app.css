@@ -622,3 +622,7 @@ dialog.zoom::backdrop { background: #000; }
 .fuel-block legend { display: flex; align-items: center; gap: 8px; padding: 0 6px; font-weight: 700; }
 .fuel-precio { font-weight: 500; font-size: 13px; color: var(--muted); }
 .form-error { margin: 0 0 10px; color: #dc2626; font-size: 14px; }
+
+/* ---------- Avisos ---------- */
+.ev-bell { flex: none; display: inline-flex; color: var(--muted); }
+.ev-bell svg { width: 16px; height: 16px; }

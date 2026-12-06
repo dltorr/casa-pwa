@@ -229,6 +229,13 @@ export function publishRaw(topic, data, opts = {}) {
   return true;
 }
 
+// Borra un mensaje retenido del broker (publicar vacío con retain).
+export function clearRetained(topic) {
+  if (!client || !client.connected) return false;
+  client.publish(topic, '', { qos: 1, retain: true });
+  return true;
+}
+
 export const isConnected = () => !!(client && client.connected);
 let lastError = '';
 let reconnectTimer = null;
