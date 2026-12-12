@@ -16,7 +16,10 @@ export function h(tag, props, ...kids) {
     if (kid == null || kid === false) continue;
     el.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
   }
-  if (value !== undefined) el.value = value; // después de las opciones (para <select>)
+  if (value !== undefined) {
+    if (tag === 'input' || tag === 'textarea') el.defaultValue = value;   // valor inicial: sirve para saber si hay cambios sin guardar
+    el.value = value; // después de las opciones (para <select>)
+  }
   return el;
 }
 

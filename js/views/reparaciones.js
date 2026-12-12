@@ -187,7 +187,7 @@ function listView(root) {
       ...[...byZona].sort((a, b) => a[0].localeCompare(b[0], 'es')).map(([z, xs]) => h('div', {},
         sectionTitle(`${z} · ${eur(xs.reduce((s, x) => s + (x.kind === 'materiales' ? matCost(x.it) : (x.it.price || 0)), 0))}`),
         h('div', { class: 'list' }, xs.map(({ r, kind, it }) => {
-          const cb = h('input', { type: 'checkbox', 'aria-label': 'Comprado' });
+          const cb = h('input', { type: 'checkbox', class: 'check', 'aria-label': 'Comprado' });
           cb.addEventListener('change', () => update(r.id, (x) => {
             const y = (x[kind] || []).find((i) => i.id === it.id); if (y) y.estado = 'comprado';
           }));
@@ -358,7 +358,7 @@ function detailView(root, id) {
     // --- Pasos ---
     const [hechos, totalP] = progreso(r);
     const pasosList = h('div', { class: 'list' }, (r.pasos || []).map((p) => {
-      const cb = h('input', { type: 'checkbox', checked: !!p.done, 'aria-label': 'Hecho' });
+      const cb = h('input', { type: 'checkbox', class: 'check', checked: !!p.done, 'aria-label': 'Hecho' });
       cb.addEventListener('change', () => update(id, (x) => { const y = x.pasos.find((i) => i.id === p.id); if (y) y.done = cb.checked; }));
       const txt = h('input', { type: 'text', class: 'rep-paso-txt' + (p.done ? ' done' : ''), value: p.text });
       txt.addEventListener('change', () => update(id, (x) => { const y = x.pasos.find((i) => i.id === p.id); if (y && txt.value.trim()) y.text = txt.value.trim(); }));
@@ -435,7 +435,7 @@ function detailView(root, id) {
     const est = estimado(r);
     const desv = Number.isFinite(r.costeReal) && est ? r.costeReal - est : null;
 
-    page.replaceChildren(
+    page.replaceChildren(...[
       title,
       estados,
       h('div', { class: 'field-row' }, field('Prioridad', prio), field('Zona', zona)), dlZ,
@@ -483,7 +483,8 @@ function detailView(root, id) {
       h('button', {
         type: 'button', class: 'btn block danger rep-borrar',
         onclick: () => { if (confirm(`¿Borrar «${r.name}»?`)) { store.update(SECTION, (list) => list.filter((x) => x.id !== id)); location.hash = '#/reparaciones'; } },
-      }, icon('trash'), 'Borrar reparación'));
+      }, icon('trash'), 'Borrar reparación'),
+    ].filter((n) => n != null && n !== false));   // replaceChildren escribiría «null»
     if (refocusPaso) {
       refocusPaso = false;
       pasoIn.focus({ preventScroll: true });

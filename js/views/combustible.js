@@ -337,7 +337,7 @@ export default function render(root) {
     const gm = gastoMensual(list, fuels);
     const pl = precioLitro(list, fuels);
     const gas = porGasolinera(list, fuels);
-    body.replaceChildren(
+    body.replaceChildren(...[
       h('div', { class: 'fuel-total' },
         h('div', {}, h('span', {}, 'Este mes'), h('strong', {}, eur(sm.euros, 0))),
         h('div', {}, h('span', {}, 'Este año'), h('strong', {}, eur(sy.euros, 0))),
@@ -348,7 +348,8 @@ export default function render(root) {
       pl ? sectionTitle('Precio por litro') : null, pl ? h('div', { class: 'card' }, pl, fuels.length > 1 ? legend(fuels) : null) : null,
       gas ? sectionTitle('Por gasolinera (más barata primero)') : null, gas,
       sectionTitle('Repostajes'),
-      lista(list));
+      lista(list),
+    ].filter((n) => n != null && n !== false));   // replaceChildren escribiría «null»
   }
 
   root.append(h('div', { class: 'view fuel' },
