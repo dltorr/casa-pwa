@@ -227,12 +227,17 @@ function detailView(root, id) {
   const page = h('div', { class: 'view rep rep-detail' });
   root.append(page);
   let pendingPaint = false;
+  let refocusPaso = false;
 
-  // Si se está escribiendo en un campo, el repintado espera a salir de él.
+  // Si hay algo escrito SIN GUARDAR en un campo, el repintado espera a salir de él
+  // (para no borrarlo si otro móvil cambia la ficha). Un campo vacío o ya guardado no frena.
   page.addEventListener('focusout', () => setTimeout(() => {
-    if (pendingPaint && !page.contains(document.activeElement)) { pendingPaint = false; paint(); }
+    if (pendingPaint && !typing()) { pendingPaint = false; paint(); }
   }, 0));
-  const typing = () => { const a = document.activeElement; return a && page.contains(a) && /INPUT|TEXTAREA|SELECT/.test(a.tagName) && a.type !== 'checkbox'; };
+  const typing = () => {
+    const a = document.activeElement;
+    return !!a && page.contains(a) && /INPUT|TEXTAREA/.test(a.tagName) && a.type !== 'checkbox' && a.value !== a.defaultValue;
+  };
 
   // Campo que guarda al cambiar
   const bind = (el, get, set) => {
@@ -370,8 +375,8 @@ function detailView(root, id) {
         e.preventDefault();
         const t = pasoIn.value.trim(); if (!t) return;
         pasoIn.value = '';
+        refocusPaso = true;     // tras repintar, el cursor vuelve a «Nuevo paso»
         update(id, (x) => { x.pasos = x.pasos || []; x.pasos.push({ id: store.uid(), text: t, done: false }); });
-        setTimeout(() => page.querySelector('.rep-paso-add input')?.focus(), 0);
       },
     }, pasoIn, h('button', { class: 'btn', type: 'submit' }, icon('plus')));
     pasoForm.classList.add('rep-paso-add');
@@ -479,6 +484,10 @@ function detailView(root, id) {
         type: 'button', class: 'btn block danger rep-borrar',
         onclick: () => { if (confirm(`¿Borrar «${r.name}»?`)) { store.update(SECTION, (list) => list.filter((x) => x.id !== id)); location.hash = '#/reparaciones'; } },
       }, icon('trash'), 'Borrar reparación'));
+    if (refocusPaso) {
+      refocusPaso = false;
+      pasoIn.focus({ preventScroll: true });
+    }
   }
 
   const unsub = store.subscribe(SECTION, paint);
