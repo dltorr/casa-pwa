@@ -17,7 +17,6 @@ import mandos from './views/mandos.js';
 import rutina from './views/rutina.js';
 import combustible from './views/combustible.js';
 import reparaciones from './views/reparaciones.js';
-import alvaro from './views/alvaro.js';
 import { refresh as refreshPush } from './push.js';
 import { MAS, info, barRoutes, swipeRoutes, inBar, onTabsChange } from './tabs.js';
 import { sheet, field } from './ui.js';
@@ -40,7 +39,6 @@ const ROUTES = {
   mandos:     { title: 'Mandos',             view: mandos },
   rutina:     { title: 'Rutina del peque',   view: rutina },
   combustible:{ title: 'Combustible',        view: combustible },
-  alvaro:     { title: 'Álvaro es un puto',  view: alvaro },
   reparaciones:{ title: 'Reparaciones',      view: reparaciones, back: (p) => (p.get('id') ? '#/reparaciones' : null) },
 };
 

@@ -15,7 +15,6 @@ export const CATALOG = [
   ['mandos', 'remote', 'Mandos'],
   ['combustible', 'fuel', 'Combustible'],
   ['reparaciones', 'wrench', 'Reparaciones'],
-  ['alvaro', 'star', 'Álvaro es un puto'],
   ['rutina', 'star', 'Rutina del peque'],
   ['semanal', 'plate', 'Menú semanal'],
   ['menu', 'utensils', 'Menú Trueba'],

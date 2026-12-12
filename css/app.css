@@ -672,10 +672,3 @@ dialog.zoom::backdrop { background: #000; }
 .rep-menos { color: #059669; }
 .rep .kv input { width: 7em; text-align: right; font: inherit; padding: 4px 6px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); }
 .rep-borrar { margin-top: 14px; }
-
-/* ---------- Álvaro ---------- */
-.alv { display: flex; flex-direction: column; align-items: center; gap: 28px; padding-top: 40px; text-align: center; }
-.alv-text { font-size: 40px; font-weight: 900; line-height: 1.15; }
-.alv-text.pop { animation: kid-pop .35s; }
-.alv-btn { width: 180px; height: 180px; border: 0; border-radius: 50%; background: linear-gradient(135deg, #ff8a3d, #ff5fa2); color: #fff; font: inherit; font-size: 30px; font-weight: 900; cursor: pointer; box-shadow: 0 8px 0 #c9406f, 0 12px 24px rgba(255, 95, 162, .3); }
-.alv-btn:active { transform: translateY(6px); box-shadow: 0 2px 0 #c9406f; }
