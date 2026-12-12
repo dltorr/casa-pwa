@@ -626,3 +626,49 @@ dialog.zoom::backdrop { background: #000; }
 /* ---------- Avisos ---------- */
 .ev-bell { flex: none; display: inline-flex; color: var(--muted); }
 .ev-bell svg { width: 16px; height: 16px; }
+
+/* ---------- Reparaciones ---------- */
+.rep-estados { display: flex; flex-wrap: wrap; gap: 6px; margin: -4px 0 14px; }
+.rep-estado { padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--surface-2); color: var(--muted); }
+.rep-estado.e-plan { background: rgba(59, 130, 246, .15); color: #3b82f6; }
+.rep-estado.e-curso { background: rgba(245, 158, 11, .18); color: #d97706; }
+.rep-estado.e-hecha { background: rgba(16, 185, 129, .15); color: #059669; }
+.rep-urgente { padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; background: rgba(220, 38, 38, .14); color: #dc2626; }
+.rep-filtros { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.rep-filtros select { flex: 1 1 30%; min-width: 0; font: inherit; font-size: 14px; padding: 8px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); }
+.rep-cards { display: flex; flex-direction: column; gap: 10px; }
+.rep-card { display: block; color: inherit; text-decoration: none; }
+.rep-card.faded { opacity: .6; }
+.rep-card-top { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 6px; }
+.rep-card-title { font-size: 17px; font-weight: 700; margin-bottom: 4px; }
+.rep-card-meta { display: flex; flex-wrap: wrap; gap: 12px; font-size: 13px; color: var(--muted); }
+.rep-card-meta span { display: inline-flex; align-items: center; gap: 4px; }
+.rep-card-meta svg { width: 14px; height: 14px; }
+.rep-bar { height: 6px; margin-top: 8px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+.rep-bar > div { height: 100%; border-radius: 999px; background: var(--accent); }
+.rep-title-input { width: 100%; margin-bottom: 12px; padding: 8px 10px; font: inherit; font-size: 20px; font-weight: 700; border: 1px solid transparent; border-radius: 10px; background: var(--surface); color: var(--text); }
+.rep-title-input:focus { border-color: var(--accent); outline: none; }
+.seg.seg-4 { grid-template-columns: repeat(4, 1fr); }
+.seg.seg-4 .seg-btn { font-size: 13px; padding-left: 2px; padding-right: 2px; }
+.rep-sec-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.rep-sec-head .btn { display: inline-flex; align-items: center; gap: 4px; }
+.rep-paso-txt { flex: 1; min-width: 0; font: inherit; border: 0; background: none; color: inherit; padding: 4px 0; }
+.rep-paso-txt.done { text-decoration: line-through; color: var(--muted); }
+.rep-paso-add { margin-top: 8px; }
+.rep-grupo { margin-bottom: 10px; }
+.rep-grupo-head { display: flex; justify-content: space-between; padding: 6px 4px; font-size: 14px; font-weight: 600; color: var(--muted); }
+.rep-total { display: flex; justify-content: space-between; padding: 8px 4px; font-weight: 700; border-top: 1px solid var(--border); }
+.rep-mat, .rep .row-btn { gap: 8px; text-align: left; border: 0; background: var(--surface); color: inherit; font: inherit; }
+.rep-compra { flex: none; padding: 3px 8px; border: 0; border-radius: 999px; font: inherit; font-size: 11px; font-weight: 700; cursor: pointer; }
+.rep-compra.c-pendiente { background: rgba(245, 158, 11, .18); color: #d97706; }
+.rep-compra.c-comprado { background: rgba(16, 185, 129, .15); color: #059669; }
+.rep-compra.c-tengo { background: var(--surface-2); color: var(--muted); }
+.rep-link { flex: none; width: 30px; height: 30px; }
+.rep-link svg, .rep-tut svg { width: 16px; height: 16px; }
+.rep-tut { display: inline-flex; align-items: center; gap: 6px; color: var(--accent); text-decoration: none; }
+.rep-call { display: inline-block; margin-bottom: 8px; }
+.rep-vencida { color: #dc2626; }
+.rep-mas { color: #dc2626; }
+.rep-menos { color: #059669; }
+.rep .kv input { width: 7em; text-align: right; font: inherit; padding: 4px 6px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); }
+.rep-borrar { margin-top: 14px; }

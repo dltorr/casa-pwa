@@ -14,6 +14,7 @@ export const CATALOG = [
   ['calendario', 'calendar', 'Calendario'],
   ['mandos', 'remote', 'Mandos'],
   ['combustible', 'fuel', 'Combustible'],
+  ['reparaciones', 'wrench', 'Reparaciones'],
   ['rutina', 'star', 'Rutina del peque'],
   ['semanal', 'plate', 'Menú semanal'],
   ['menu', 'utensils', 'Menú Trueba'],

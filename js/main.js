@@ -16,6 +16,7 @@ import semanal from './views/semanal.js';
 import mandos from './views/mandos.js';
 import rutina from './views/rutina.js';
 import combustible from './views/combustible.js';
+import reparaciones from './views/reparaciones.js';
 import { refresh as refreshPush } from './push.js';
 import { MAS, info, barRoutes, swipeRoutes, inBar, onTabsChange } from './tabs.js';
 import { sheet, field } from './ui.js';
@@ -38,6 +39,7 @@ const ROUTES = {
   mandos:     { title: 'Mandos',             view: mandos },
   rutina:     { title: 'Rutina del peque',   view: rutina },
   combustible:{ title: 'Combustible',        view: combustible },
+  reparaciones:{ title: 'Reparaciones',      view: reparaciones, back: (p) => (p.get('id') ? '#/reparaciones' : null) },
 };
 
 
@@ -48,7 +50,8 @@ const statusBtn = document.getElementById('status');
 const tabbar = document.getElementById('tabbar');
 
 backBtn.append(icon('back'));
-backBtn.addEventListener('click', () => { location.hash = '#/mas'; });
+let backTarget = '#/mas';   // a dónde lleva «atrás» (una ruta puede pedir otro destino)
+backBtn.addEventListener('click', () => { location.hash = backTarget; });
 statusBtn.addEventListener('click', () => { location.hash = '#/ajustes'; });
 
 // Aviso de versión nueva: franja bajo la cabecera; al tocarla se reinicia la app.
@@ -95,7 +98,9 @@ function navigate() {
 
   titleEl.textContent = route.title;
   document.title = route.title + ' · Casa';
-  backBtn.hidden = inBar(name);
+  const back = route.back ? route.back(params) : null;   // p. ej. del detalle de una reparación a su lista
+  backTarget = back || '#/mas';
+  backBtn.hidden = inBar(name) && !back;
   markTab();
 
   cleanup = route.view(main, params) || null;
