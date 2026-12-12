@@ -20,7 +20,8 @@ const DEFAULTS = {
   calendario: [],     // [{id, title, type, start, end, notes}]
   almacen: [],        // [{id, name, qty, desc, roomId, locationId}]
   mejoras: [],        // [{id, name, desc, section, newSection, status, blockedReason, done, doneAt}]
-  reparaciones: [],   // arreglos de la casa (ver views/reparaciones.js)
+  reparaciones: [],
+  alvaro: { n: 1 },   // contador de «Álvaro es un puto»   // arreglos de la casa (ver views/reparaciones.js)
   combustible: [],    // repostajes [{id, veh, fuel, date, km, litros, euros, lleno, gasolinera, name}]
   semanal: [],        // un elemento por día con algo escrito: [{id: 'AAAA-MM-DD', comida, cena}]
   config: { rooms: [] },               // rooms: [{id, name, code, pos: {floor, x, y}, locations: [{id, name}]}]
