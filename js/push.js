@@ -13,6 +13,7 @@ const T_VAPID = 'casa/push/vapid';
 const T_SUB = 'casa/push/sub/';
 export const T_TEST = 'casa/push/test';
 const KEY_ID = 'casa:dispositivo';
+const KEY_ON = 'casa:avisos-activados';   // este móvil quiere avisos (sobrevive a las actualizaciones)
 
 export function deviceId() {
   let id = localStorage.getItem(KEY_ID);
@@ -25,7 +26,18 @@ export const standalone = () => window.matchMedia?.('(display-mode: standalone)'
 export const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent);
 
 let vapid = null;
-store.onTopic(T_VAPID, (v) => { vapid = v && typeof v === 'object' ? v.publicKey : null; });
+store.onTopic(T_VAPID, (v) => {
+  vapid = v && typeof v === 'object' ? v.publicKey : null;
+  if (vapid) refresh();   // la clave llega después de conectar: es cuando se puede resuscribir
+});
+
+// Avisos perdidos: en iPhone, al actualizarse la app puede desaparecer la suscripción
+// aunque el permiso siga concedido. Si no se puede rehacer sola, se avisa con un banner.
+const lostListeners = new Set();
+let lost = false;
+export const isLost = () => lost;
+export function onLostChange(fn) { lostListeners.add(fn); return () => lostListeners.delete(fn); }
+function setLost(v) { if (lost !== v) { lost = v; lostListeners.forEach((fn) => fn(v)); } }
 export const serverReady = () => !!vapid;
 
 function keyBytes(b64) {
@@ -72,20 +84,46 @@ export async function enable() {
   }
   if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(vapid) });
   if (!publishSub(sub)) throw new Error('No se pudo enviar la suscripción.');
+  localStorage.setItem(KEY_ON, '1');
+  setLost(false);
 }
 
 export async function disable() {
+  localStorage.removeItem(KEY_ON);
+  setLost(false);
   const sub = await currentSub();
   if (sub) await sub.unsubscribe();
   store.clearRetained(T_SUB + deviceId());
 }
 
-// Vuelve a publicar la suscripción al arrancar (por si el broker la perdió).
+// Al arrancar y al conectar: vuelve a publicar la suscripción (por si el broker la perdió)
+// y, si este móvil tenía los avisos activados y la suscripción ha desaparecido (actualización
+// en iPhone), se vuelve a suscribir sola. Si el sistema exige un toque, se muestra el banner.
+let refreshing = false;
 export async function refresh() {
+  if (refreshing || !supported()) return;
+  refreshing = true;
   try {
     const sub = await currentSub();
-    if (sub && Notification.permission === 'granted') publishSub(sub);
+    const wanted = localStorage.getItem(KEY_ON) === '1';
+    if (sub && Notification.permission === 'granted') {
+      if (!localStorage.getItem(KEY_ON)) localStorage.setItem(KEY_ON, '1');   // activados antes de esta versión
+      if (store.isConnected()) publishSub(sub);
+      setLost(false);
+    } else if (wanted && Notification.permission === 'granted' && vapid && store.isConnected()) {
+      try {
+        const reg = await navigator.serviceWorker.ready;
+        const nueva = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(vapid) });
+        publishSub(nueva);
+        setLost(false);
+      } catch {
+        setLost(true);   // hace falta un toque del usuario
+      }
+    } else if (wanted && Notification.permission !== 'granted') {
+      setLost(true);
+    }
   } catch { /* sin avisos */ }
+  refreshing = false;
 }
 
 export const sendTest = () => store.publishRaw(T_TEST, { device: deviceId(), ts: Date.now() });

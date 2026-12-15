@@ -672,3 +672,8 @@ dialog.zoom::backdrop { background: #000; }
 .rep-menos { color: #059669; }
 .rep .kv input { width: 7em; text-align: right; font: inherit; padding: 4px 6px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); }
 .rep-borrar { margin-top: 14px; }
+
+/* ---------- Avisos perdidos / activos ---------- */
+.push-banner { position: fixed; z-index: 40; left: 12px; right: 12px; top: calc(env(safe-area-inset-top) + 64px); padding: 12px 14px; border: 0; border-radius: 14px; background: #f59e0b; color: #1f1300; font: inherit; font-size: 15px; font-weight: 600; text-align: left; box-shadow: 0 8px 20px rgba(0, 0, 0, .2); cursor: pointer; }
+.push-banner[hidden] { display: none; }
+.avisos-list .row { gap: 10px; }

@@ -17,7 +17,8 @@ import mandos from './views/mandos.js';
 import rutina from './views/rutina.js';
 import combustible from './views/combustible.js';
 import reparaciones from './views/reparaciones.js';
-import { refresh as refreshPush } from './push.js';
+import { refresh as refreshPush, onLostChange, isLost, enable as enablePush } from './push.js';
+import { iniciar as iniciarAvisos } from './components/avisos-activos.js';
 import { MAS, info, barRoutes, swipeRoutes, inBar, onTabsChange } from './tabs.js';
 import { sheet, field } from './ui.js';
 import { initConflicts } from './components/conflicts.js';
@@ -222,11 +223,26 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) auto
 
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('/sw.js');
-  // Si este móvil tiene avisos activados, vuelve a publicar su suscripción al conectar.
+  // Si este móvil tiene avisos activados, vuelve a publicar su suscripción al conectar
+  // (y la rehace si una actualización la ha borrado).
   store.onStatus((s) => { if (s.ok) refreshPush(); });
+  refreshPush();
   navigator.serviceWorker.addEventListener('message', (e) => {
     if (e.data && e.data.type === 'update-ready') markUpdatePending();
   });
   // Por si el aviso llegó antes de que la app terminara de arrancar
   if (window.caches) caches.match('/__update-pending').then((r) => { if (r) markUpdatePending(); });
 }
+
+// ---------- Avisos: banner si se han perdido y ventana de avisos activos ----------
+const pushBanner = h('button', { type: 'button', class: 'push-banner', hidden: true },
+  'Los avisos se han desactivado con la actualización. Toca para reactivarlos.');
+pushBanner.addEventListener('click', async () => {
+  pushBanner.disabled = true;
+  try { await enablePush(); } catch (err) { pushBanner.textContent = 'No se pudo: ' + (err.message || err) + ' Toca para reintentar.'; }
+  pushBanner.disabled = false;
+});
+document.body.append(pushBanner);
+onLostChange((v) => { pushBanner.hidden = !v; });
+pushBanner.hidden = !isLost();
+iniciarAvisos();
