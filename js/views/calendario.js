@@ -3,8 +3,8 @@
 import * as store from '../store.js';
 import { h, icon, sheet, field, empty, sectionTitle, ymd, fmtDate, today, auditLine } from '../ui.js';
 import { taskRow } from './tareas.js';
+import * as tipos from '../tipos.js';
 
-const TYPES = { visita: 'Visita', viaje: 'Viaje', organizacion: 'Organización', otro: 'Otro' };
 const WEEKDAYS = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
 const UPCOMING_MAX = 30;   // cuántos eventos se listan en «Próximos eventos»
 
@@ -41,9 +41,23 @@ function timeLabel(e, day) {
 const sortTime = (e, day) => (!isAllDay(e) && e.start === day ? e.startTime : '');
 const byTime = (day) => (a, b) => sortTime(a, day).localeCompare(sortTime(b, day)) || a.title.localeCompare(b.title, 'es');
 
+// Iconos de los tipos presentes en un día, en el orden de la lista de tipos
+function iconosDia(events) {
+  if (!events.length) return [];
+  const orden = tipos.lista();
+  const presentes = [...new Set(events.map((e) => tipos.tipo(e.type).id))]
+    .sort((a, b) => orden.findIndex((t) => t.id === a) - orden.findIndex((t) => t.id === b));
+  const out = presentes.slice(0, 3).map((id) => {
+    const t = tipos.tipo(id);
+    return h('i', { class: 'cal-ico', style: `color:${t.color}`, 'aria-label': t.name }, t.icon);
+  });
+  if (presentes.length > 3) out.push(h('i', { class: 'cal-ico more' }, '+'));
+  return out;
+}
+
 function eventRow(e, day) {
   return h('button', { class: 'row row-btn', type: 'button', onclick: () => eventSheet(e.id) },
-    h('span', { class: 'tag tag-' + e.type }, TYPES[e.type] || 'Evento'),
+    (() => { const t = tipos.tipo(e.type); return h('span', { class: 'tag', style: tipos.tagStyle(t) }, t.name); })(),
     h('span', { class: 'ev-time' }, timeLabel(e, day)),
     h('span', { class: 'row-title' }, e.title),
     e.aviso != null ? h('span', { class: 'ev-bell', title: 'Aviso: ' + avisoLabel(e.aviso) }, icon('bell')) : null);
@@ -52,12 +66,13 @@ function eventRow(e, day) {
 function eventSheet(id, day) {
   const isNew = !id;
   const e = isNew
-    ? { title: '', type: 'visita', start: day, end: '', allDay: true, startTime: '', endTime: '', notes: '' }
+    ? { title: '', type: tipos.lista()[0].id, start: day, end: '', allDay: true, startTime: '', endTime: '', notes: '' }
     : store.get('calendario').find((x) => x.id === id);
   if (!e) return;
 
   const title = h('input', { type: 'text', value: e.title, required: true, placeholder: 'Ej. Visita de los abuelos' });
-  const type = h('select', { value: e.type }, Object.entries(TYPES).map(([k, v]) => h('option', { value: k }, v)));
+  const type = h('select', { value: tipos.lista().some((t) => t.id === e.type) ? e.type : tipos.tipo(e.type).id },
+    tipos.lista().map((t) => h('option', { value: t.id }, `${t.icon} ${t.name}`)));
   const start = h('input', { type: 'date', value: e.start, required: true });
   const end = h('input', { type: 'date', value: e.end || '' });
   const notes = h('textarea', { rows: '3', placeholder: 'Notas' }, e.notes || '');
@@ -164,10 +179,9 @@ export default function render(root) {
         key === selected && 'sel'].filter(Boolean).join(' ');
       cells.push(h('button', { type: 'button', class: cls, onclick: () => { selected = key; draw(); } },
         h('span', { class: 'num' }, d.getDate()),
-        // Organización se marca con un asterisco; el resto de eventos, con el circulito.
+        // Un icono por cada tipo de evento del día (hasta 3, y «+» si hay más); tareas, su punto.
         h('span', { class: 'dots' },
-          events.some((e) => e.type === 'organizacion') ? h('i', { class: 'dot-star', 'aria-label': 'Organización' }, '*') : null,
-          events.some((e) => e.type !== 'organizacion') ? h('i', { class: 'dot ev' }) : null,
+          ...iconosDia(events),
           tasks.length ? h('i', { class: 'dot task' }) : null)));
     }
     grid.replaceChildren(...WEEKDAYS.map((w) => h('span', { class: 'cal-wd' }, w)), ...cells);
@@ -204,7 +218,7 @@ export default function render(root) {
 
   root.append(h('div', { class: 'view' }, head, grid, dayTitle, dayList, addBtn,
     sectionTitle('Próximos eventos'), upcomingList));
-  const unsubs = ['calendario', 'tareas'].map((s) => store.subscribe(s, draw));
+  const unsubs = ['calendario', 'tareas', 'tipos'].map((s) => store.subscribe(s, draw));
   draw();
   return () => unsubs.forEach((u) => u());
 }

@@ -226,13 +226,14 @@ select:disabled { opacity: .5; }
 .cal-day.today .num { color: var(--accent); font-weight: 700; }
 .cal-day.sel { background: var(--accent); color: #fff; }
 .cal-day.sel .num { color: #fff; }
-.dots { display: flex; gap: 3px; height: 6px; }
+.dots { display: flex; align-items: center; gap: 2px; height: 10px; }
 .dot { display: block; width: 6px; height: 6px; border-radius: 50%; }
 .dot.ev { background: var(--accent); }
 .dot.task { background: var(--task); }
 .cal-day.sel .dot.ev { background: #fff; }
-.dot-star { display: block; height: 6px; font-style: normal; font-weight: 800; font-size: 15px; line-height: 12px; color: var(--event-org); }
-.cal-day.sel .dot-star { color: #fff; }
+.cal-ico { display: block; height: 10px; font-style: normal; font-weight: 800; font-size: 10px; line-height: 10px; }
+.cal-ico.more { color: var(--muted); }
+.cal-day.sel .cal-ico { color: #fff !important; }
 
 /* ---------- Mapa ---------- */
 .plan-placeholder {
@@ -677,3 +678,18 @@ dialog.zoom::backdrop { background: #000; }
 .push-banner { position: fixed; z-index: 40; left: 12px; right: 12px; top: calc(env(safe-area-inset-top) + 64px); padding: 12px 14px; border: 0; border-radius: 14px; background: #f59e0b; color: #1f1300; font: inherit; font-size: 15px; font-weight: 600; text-align: left; box-shadow: 0 8px 20px rgba(0, 0, 0, .2); cursor: pointer; }
 .push-banner[hidden] { display: none; }
 .avisos-list .row { gap: 10px; }
+
+/* ---------- Tipos de evento (Ajustes) ---------- */
+.tipos-list .row { gap: 10px; }
+.tipo-row-ico { flex: none; width: 24px; text-align: center; font-size: 18px; font-weight: 800; }
+.tipo-row-btn { flex: 1; min-width: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; padding: 0; cursor: pointer; }
+.tipo-add { margin-top: 10px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.tipo-head { display: flex; align-items: flex-end; gap: 12px; }
+.tipo-head .field { flex: 1; }
+.tipo-preview { flex: none; width: 48px; height: 48px; display: grid; place-items: center; margin-bottom: 12px; border-radius: 12px; background: var(--surface-2); font-size: 26px; font-weight: 800; }
+.tipo-icos { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; margin: 6px 0 8px; }
+.tipo-ico { padding: 6px 0; border: 2px solid transparent; border-radius: 10px; background: var(--surface-2); color: var(--text); font-size: 20px; cursor: pointer; }
+.tipo-ico[aria-pressed="true"], .tipo-color[aria-pressed="true"] { border-color: var(--accent); }
+.tipo-colores { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
+.tipo-color { width: 32px; height: 32px; border: 3px solid transparent; border-radius: 50%; cursor: pointer; }
+.tipo-color-in { width: 40px; height: 34px; padding: 0; border: 0; background: none; }

@@ -18,6 +18,13 @@ const DEFAULTS = {
   compra: [],         // [{id, name, qty, desc}]
   tareas: [],         // [{id, title, done, date, notes}]
   calendario: [],     // [{id, title, type, start, end, notes}]
+  // Tipos de evento (compartidos). Misma lista que DEFAULT_TIPOS en tipos.js.
+  tipos: [
+    { id: 'visita', name: 'Visita', icon: '●', color: '#1f6feb' },
+    { id: 'viaje', name: 'Viaje', icon: '●', color: '#0e9f6e' },
+    { id: 'organizacion', name: 'Organización', icon: '✱', color: '#8b5cf6' },
+    { id: 'otro', name: 'Otro', icon: '●', color: '#6b7280' },
+  ],
   almacen: [],        // [{id, name, qty, desc, roomId, locationId}]
   mejoras: [],        // [{id, name, desc, section, newSection, status, blockedReason, done, doneAt}]
   reparaciones: [],   // arreglos de la casa (ver views/reparaciones.js)

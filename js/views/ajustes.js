@@ -1,11 +1,12 @@
 // Ajustes: conexión al broker + habitaciones y ubicaciones (usadas por Almacenaje y, en el futuro, el mapa).
 
 import * as store from '../store.js';
-import { h, icon, field, empty, sectionTitle } from '../ui.js';
+import { h, icon, field, empty, sectionTitle, sheet } from '../ui.js';
 import { VERSION } from '../version.js';
 import { FLOORS } from './casa.js';
 import { handle, reorderable } from '../components/reorder.js';
 import * as push from '../push.js';
+import * as tipos from '../tipos.js';
 import { BAR_SIZE, FIXED, info, order, setOrder, isHidden, setHidden, barRoutes, onTabsChange } from '../tabs.js';
 
 function connectionForm() {
@@ -106,6 +107,95 @@ function nameForm() {
   }, field('Nombre de quien usa este móvil', input), h('button', { class: 'btn primary block', type: 'submit' }, 'Guardar nombre'), saved);
 }
 
+// Tipos de evento del calendario (compartidos): nombre, icono y color; se ordenan arrastrando.
+function tiposPanel() {
+  const list = h('div', { class: 'list tipos-list' });
+  reorderable(list, {
+    item: '.row[data-id]',
+    onDrop: (ids) => store.update('tipos', (l) => {
+      const actual = l.length ? l : tipos.DEFAULT_TIPOS.map((t) => ({ ...t }));
+      const nueva = ids.map((id) => actual.find((t) => t.id === id)).filter(Boolean);
+      l.splice(0, l.length, ...nueva);
+    }),
+  });
+
+  function editar(t) {
+    const isNew = !t;
+    const cur = t || { name: '', icon: '●', color: tipos.COLORES[0] };
+    let icono = cur.icon, color = cur.color;
+    const name = h('input', { type: 'text', value: cur.name, required: true, placeholder: 'Ej. Médico', autocomplete: 'off' });
+    const preview = h('span', { class: 'tipo-preview' });
+    const custom = h('input', { type: 'text', value: '', placeholder: 'O escribe un emoji', autocomplete: 'off', class: 'tipo-custom' });
+    const pintaPreview = () => { preview.textContent = icono; preview.style.color = color; };
+    const iconBtns = [...tipos.SIMBOLOS, ...tipos.EMOJIS].map((c) => h('button', {
+      type: 'button', class: 'tipo-ico', 'aria-pressed': String(c === icono),
+      onclick: () => { icono = c; custom.value = ''; iconBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.textContent === c))); pintaPreview(); },
+    }, c));
+    custom.addEventListener('input', () => {
+      const c = tipos.unIcono(custom.value);
+      if (c) { icono = c; iconBtns.forEach((b) => b.setAttribute('aria-pressed', 'false')); pintaPreview(); }
+    });
+    const colorIn = h('input', { type: 'color', value: color, class: 'tipo-color-in', 'aria-label': 'Otro color' });
+    const colorBtns = tipos.COLORES.map((c) => h('button', {
+      type: 'button', class: 'tipo-color', style: `background:${c}`, 'aria-label': c, 'aria-pressed': String(c === color),
+      onclick: () => { color = c; colorIn.value = c; colorBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.getAttribute('aria-label') === c))); pintaPreview(); },
+    }));
+    colorIn.addEventListener('input', () => { color = colorIn.value; colorBtns.forEach((b) => b.setAttribute('aria-pressed', 'false')); pintaPreview(); });
+    pintaPreview();
+
+    // Borrar: si hay eventos de este tipo, se pasan a otro
+    const usados = t ? (store.get('calendario') || []).filter((e) => e.type === t.id).length : 0;
+    const otros = t ? tipos.lista().filter((x) => x.id !== t.id) : [];
+    const destino = h('select', {}, otros.map((x) => h('option', { value: x.id }, `${x.icon} ${x.name}`)));
+
+    sheet(isNew ? 'Nuevo tipo de evento' : 'Tipo de evento', [
+      h('div', { class: 'tipo-head' }, preview, field('Nombre', name)),
+      h('div', { class: 'field' }, h('span', {}, 'Icono'), h('div', { class: 'tipo-icos' }, iconBtns), custom),
+      h('div', { class: 'field' }, h('span', {}, 'Color'), h('div', { class: 'tipo-colores' }, colorBtns, colorIn)),
+      t && usados && otros.length ? field(`Si lo borras, sus ${usados} evento${usados === 1 ? '' : 's'} pasan a`, destino) : null,
+    ], {
+      onSave: () => {
+        const n = name.value.trim();
+        if (!n) return false;
+        store.update('tipos', (l) => {
+          if (!l.length) l.push(...tipos.DEFAULT_TIPOS.map((x) => ({ ...x })));
+          if (isNew) l.push({ id: store.uid(), name: n, icon: icono, color });
+          else Object.assign(l.find((x) => x.id === t.id) || {}, { name: n, icon: icono, color });
+        });
+        return true;
+      },
+      onDelete: t && otros.length ? () => {
+        if (usados) {
+          const to = destino.value;
+          store.update('calendario', (cal) => { cal.forEach((e) => { if (e.type === t.id) e.type = to; }); });
+        }
+        store.update('tipos', (l) => {
+          if (!l.length) l.push(...tipos.DEFAULT_TIPOS.map((x) => ({ ...x })));
+          const i = l.findIndex((x) => x.id === t.id);
+          if (i >= 0) l.splice(i, 1);
+        });
+      } : null,
+    });
+  }
+
+  function paint() {
+    const l = tipos.lista();
+    list.replaceChildren(...l.map((t) => h('div', { class: 'row', 'data-id': t.id },
+      l.length > 1 ? handle('Arrastrar ' + t.name) : null,
+      h('span', { class: 'tipo-row-ico', style: `color:${t.color}` }, t.icon),
+      h('button', { type: 'button', class: 'row-title tipo-row-btn', onclick: () => editar(t) }, t.name),
+      h('span', { class: 'tag', style: tipos.tagStyle(t) }, t.name),
+      h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Editar ' + t.name, onclick: () => editar(t) }, icon('edit')))));
+  }
+  paint();
+  const unsub = store.subscribe('tipos', paint);
+  const el = h('div', { class: 'panel' },
+    h('p', { class: 'hint tabs-hint' }, 'Comunes a todos los móviles. El icono es el que sale en el calendario; ordénalos arrastrando ≡.'),
+    list,
+    h('button', { type: 'button', class: 'btn block tipo-add', onclick: () => editar(null) }, icon('plus'), 'Añadir tipo'));
+  return { el, unsub };
+}
+
 // Avisos del calendario en este móvil (Web Push, los manda la Raspberry).
 function avisosPanel() {
   const state = h('p', { class: 'hint' });
@@ -199,6 +289,7 @@ function tabsPanel() {
 export default function render(root) {
   const conn = connectionForm();
   const tabs = tabsPanel();
+  const tiposEl = tiposPanel();
 
   const roomInput = h('input', { type: 'text', placeholder: 'Nueva habitación…', autocomplete: 'off', 'aria-label': 'Nueva habitación' });
   const roomForm = h('form', {
@@ -221,6 +312,8 @@ export default function render(root) {
   root.append(h('div', { class: 'view' },
     sectionTitle('Tu nombre'),
     nameForm(),
+    sectionTitle('Tipos de evento'),
+    tiposEl.el,
     sectionTitle('Avisos del calendario'),
     avisosPanel(),
     sectionTitle('Pestañas'),
@@ -234,5 +327,5 @@ export default function render(root) {
 
   const unsub = store.subscribe('config', draw);
   draw();
-  return () => { unsub(); conn.unsub(); tabs.unsub(); };
+  return () => { unsub(); conn.unsub(); tabs.unsub(); tiposEl.unsub(); };
 }
