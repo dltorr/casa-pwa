@@ -1,15 +1,19 @@
 // Combustible: repostajes del coche (gasolina y GLP) y de la furgo (diésel), con gasto,
 // consumo, €/km y precio por gasolinera. Datos compartidos (sección «combustible»):
 //   [{id, veh: 'coche'|'furgo', fuel: 'gasolina'|'glp'|'diesel', date: 'AAAA-MM-DD',
-//     km, litros, euros, lleno, gasolinera, name}]
-// «odo» = cuentakilómetros total del vehículo en ese repostaje.
-// «km»  = en gasolina, el parcial del coche (km hechos con gasolina; se pone a cero al
-//         repostar gasolina). En repostajes antiguos, km con ese combustible desde el
-//         anterior del mismo combustible (se siguen usando si no hay cuentakilómetros).
+//     odo, parcial, km, litros, euros, lleno, gasolinera, name}]
+// Una parada = los repostajes del mismo vehículo con el mismo cuentakilómetros.
+// «odo»     = cuentakilómetros total del vehículo en esa parada.
+// «parcial» = (coche) lectura del parcial de gasolina en esa parada, eches lo que eches.
+//             El parcial se pone a cero al echar gasolina (si baja, también se da por
+//             puesto a cero).
+// «km»      = solo en registros antiguos: en gasolina era el parcial; en los demás, km con
+//             ese combustible desde el anterior del mismo combustible.
 // Km que se usan en los cálculos (kmMap):
-//   gasolina: el parcial («km»), exacto.
-//   GLP:      cuentakilómetros desde el GLP anterior − km de gasolina de los repostajes de
-//             gasolina que hay entre medias (aproximado: el parcial no se corta al echar GLP).
+//   gasolina: el parcial de la parada (km con gasolina desde la última gasolina), exacto.
+//   GLP:      suma, tramo a tramo desde el GLP anterior, de (cuentakilómetros − km de
+//             gasolina del tramo). Exacto si todas las paradas intermedias tienen parcial;
+//             si falta alguno, aproximado (≈) como antes.
 //   diésel:   cuentakilómetros desde el repostaje anterior, exacto.
 // Consumo (L/100 km): solo de lleno a lleno (este repostaje y el anterior del mismo
 // combustible, llenos), que es lo único que no se falsea con repostajes parciales.
@@ -62,25 +66,66 @@ function consumo(list) {
 }
 
 // Km de cada repostaje para los cálculos (ver arriba). Devuelve Map id -> {km, aprox}.
+// Lectura del parcial de un registro (los de gasolina antiguos lo guardaban en «km»)
+const parcialDe = (r) => (Number.isFinite(r.parcial) ? r.parcial
+  : (r.fuel === 'gasolina' && Number.isFinite(r.odo) && Number.isFinite(r.km) ? r.km : null));
+
 function kmMap(list) {
   const out = new Map();
-  const sorted = list.slice().sort((a, b) => byDate(a, b) || ((a.odo || 0) - (b.odo || 0)));
-  sorted.forEach((r, i) => {
-    const legacy = Number.isFinite(r.km) ? { km: r.km, aprox: false } : null;
-    if (r.fuel === 'gasolina') { out.set(r.id, legacy); return; }
-    if (!Number.isFinite(r.odo)) { out.set(r.id, legacy); return; }
-    let j = i - 1;
-    while (j >= 0 && !(sorted[j].fuel === r.fuel && Number.isFinite(sorted[j].odo))) j--;
-    if (j < 0) { out.set(r.id, legacy); return; }
-    let km = r.odo - sorted[j].odo;
-    let aprox = false;
-    if (r.fuel === 'glp') {
-      for (let k = j + 1; k < i; k++) {
-        if (sorted[k].fuel === 'gasolina' && Number.isFinite(sorted[k].km)) km -= sorted[k].km;
-      }
-      aprox = true;
+  const legacy = (r) => (Number.isFinite(r.km) ? { km: r.km, aprox: false } : null);
+  list.filter((r) => !Number.isFinite(r.odo)).forEach((r) => out.set(r.id, legacy(r)));
+
+  // Paradas ordenadas por cuentakilómetros
+  const conOdo = list.filter((r) => Number.isFinite(r.odo))
+    .sort((a, b) => (a.odo - b.odo) || byDate(a, b));
+  const stops = [];
+  conOdo.forEach((r) => {
+    const last = stops[stops.length - 1];
+    if (last && last.odo === r.odo) last.recs.push(r);
+    else stops.push({ odo: r.odo, recs: [r] });
+  });
+  stops.forEach((s) => {
+    s.fuels = new Set(s.recs.map((r) => r.fuel));
+    const p = s.recs.map(parcialDe).find((v) => v != null);
+    s.parcial = p ?? null;
+  });
+  // Tramo de cada parada desde la anterior: km totales y km con gasolina
+  stops.forEach((s, i) => {
+    if (!i) return;
+    const prev = stops[i - 1];
+    s.dOdo = s.odo - prev.odo;
+    let dGas = null;
+    if (s.parcial != null) {
+      if (prev.fuels.has('gasolina')) dGas = s.parcial;
+      else if (prev.parcial != null) dGas = s.parcial >= prev.parcial ? s.parcial - prev.parcial : s.parcial;
     }
-    out.set(r.id, km > 0 ? { km, aprox } : legacy);
+    s.dGas = dGas;
+    s.dGlp = dGas != null && dGas <= s.dOdo ? s.dOdo - dGas : null;
+  });
+
+  const prevStop = (i, fuel) => { let j = i - 1; while (j >= 0 && !stops[j].fuels.has(fuel)) j--; return j; };
+  stops.forEach((s, i) => {
+    s.recs.forEach((r) => {
+      if (r.fuel === 'gasolina') {
+        out.set(r.id, s.parcial != null ? { km: s.parcial, aprox: false } : legacy(r));
+        return;
+      }
+      const j = prevStop(i, r.fuel);
+      if (j < 0) { out.set(r.id, legacy(r)); return; }
+      if (r.fuel !== 'glp') { out.set(r.id, { km: s.odo - stops[j].odo, aprox: false }); return; }
+      // GLP: exacto si todos los tramos tienen km de gasolina
+      let km = 0, exacto = true;
+      for (let k = j + 1; k <= i; k++) {
+        if (stops[k].dGlp == null) { exacto = false; break; }
+        km += stops[k].dGlp;
+      }
+      if (exacto) { out.set(r.id, { km, aprox: false }); return; }
+      km = s.odo - stops[j].odo;
+      for (let k = j + 1; k <= i; k++) {
+        if (stops[k].fuels.has('gasolina') && stops[k].parcial != null) km -= stops[k].parcial;
+      }
+      out.set(r.id, km >= 0 ? { km, aprox: true } : legacy(r));
+    });
   });
   return out;
 }
@@ -103,10 +148,13 @@ function repostar(vehInicial) {
   const station = h('input', { type: 'text', list: 'gasolineras', placeholder: 'Gasolinera', autocomplete: 'off' });
   const odo = numInput('', 'km totales del vehículo');
   const odoHint = h('p', { class: 'hint' });
+  const parcial = numInput('', 'km del parcial');
+  const parcialBox = h('div', {},
+    field('Km con gasolina (parcial)', parcial),
+    h('p', { class: 'hint' }, 'Apúntalo siempre, eches lo que eches. El resto de km del cuentakilómetros cuenta como GLP.'));
 
   const blocks = {};
   const block = (fuel) => {
-    const km = fuel === 'gasolina' ? numInput('', 'km del parcial') : null;
     const litros = numInput('', 'litros');
     const euros = numInput('', '€');
     const lleno = h('input', { type: 'checkbox', checked: true });
@@ -120,9 +168,8 @@ function repostar(vehInicial) {
     const el = h('fieldset', { class: 'fuel-block' },
       h('legend', {}, h('span', { class: 'fuel-dot', style: `background:${FUEL_COLOR[fuel]}` }), FUEL_LABEL[fuel], precio),
       h('div', { class: 'field-row' }, field('Litros', litros), field('€ totales', euros)),
-      km ? field('Km con gasolina (parcial)', km) : null,
       h('label', { class: 'check-row' }, lleno, 'Depósito lleno'));
-    blocks[fuel] = { el, km, litros, euros, lleno };
+    blocks[fuel] = { el, litros, euros, lleno };
     return el;
   };
   const blocksBox = h('div');
@@ -138,6 +185,7 @@ function repostar(vehInicial) {
     blocksBox.replaceChildren(...FUELS[veh].map(block));
     hint.textContent = veh === 'coche' ? 'Rellena solo el combustible que hayas echado, o los dos.' : '';
     hint.hidden = veh !== 'coche';
+    parcialBox.hidden = veh !== 'coche';
     const prev = all().filter((r) => r.veh === veh && Number.isFinite(r.odo)).sort((a, b) => b.odo - a.odo)[0];
     odoHint.textContent = prev ? `Último apuntado: ${fmt(prev.odo, 0)} km` : '';
     odoHint.hidden = !prev;
@@ -146,19 +194,20 @@ function repostar(vehInicial) {
 
   sheet('Repostar', [
     seg, h('div', { class: 'field-row' }, field('Fecha', date), field('Gasolinera', station)), dl,
-    field('Cuentakilómetros', odo), odoHint,
+    field('Cuentakilómetros', odo), odoHint, parcialBox,
     hint, blocksBox, error,
   ], {
     saveLabel: 'Guardar',
     onSave: () => {
       const recs = [];
+      const p = veh === 'coche' ? parseNum(parcial.value) : null;
       for (const fuel of FUELS[veh]) {
         const b = blocks[fuel];
-        const l = parseNum(b.litros.value), e = parseNum(b.euros.value), k = b.km ? parseNum(b.km.value) : null;
-        if (l == null && e == null && k == null) continue;
+        const l = parseNum(b.litros.value), e = parseNum(b.euros.value);
+        if (l == null && e == null) continue;
         if (!l || !e) { error.textContent = `${FUEL_LABEL[fuel]}: faltan los litros o los €.`; error.hidden = false; return false; }
         recs.push({
-          id: store.uid(), veh, fuel, date: date.value || today(), odo: parseNum(odo.value), km: k, litros: l, euros: e,
+          id: store.uid(), veh, fuel, date: date.value || today(), odo: parseNum(odo.value), parcial: p, km: null, litros: l, euros: e,
           lleno: b.lleno.checked, gasolinera: station.value.trim(),
           name: `${veh === 'coche' ? 'Coche' : 'Furgo'} · ${FUEL_LABEL[fuel]} · ${date.value}`,
         });
@@ -181,8 +230,9 @@ function editar(id) {
   const litros = numInput(r.litros, 'litros');
   const euros = numInput(r.euros, '€');
   const odo = numInput(r.odo, 'km totales del vehículo');
-  // Parcial de gasolina; en los demás, solo si es un registro antiguo con km y sin cuentakilómetros
-  const showKm = r.fuel === 'gasolina' || (Number.isFinite(r.km) && !Number.isFinite(r.odo));
+  // Coche: parcial de gasolina de la parada. Además, km de registros antiguos sin cuentakilómetros
+  const parcial = r.veh === 'coche' ? numInput(parcialDe(r), 'km del parcial') : null;
+  const showKm = r.fuel !== 'gasolina' && Number.isFinite(r.km) && !Number.isFinite(r.odo);
   const km = showKm ? numInput(r.km, 'km') : null;
   const lleno = h('input', { type: 'checkbox', checked: !!r.lleno });
   const error = h('p', { class: 'form-error', hidden: true });
@@ -190,20 +240,31 @@ function editar(id) {
     h('div', { class: 'field-row' }, field('Fecha', date), field('Gasolinera', station)), dl,
     h('div', { class: 'field-row' }, field('Litros', litros), field('€ totales', euros)),
     field('Cuentakilómetros', odo),
-    km ? field(r.fuel === 'gasolina' ? 'Km con gasolina (parcial)' : `Km con ${FUEL_LABEL[r.fuel]} (registro antiguo)`, km) : null,
+    parcial ? field('Km con gasolina (parcial)', parcial) : null,
+    km ? field(`Km con ${FUEL_LABEL[r.fuel]} (registro antiguo)`, km) : null,
     h('label', { class: 'check-row' }, lleno, 'Depósito lleno'),
     error, auditLine(r),
   ], {
     onSave: () => {
       const l = parseNum(litros.value), e = parseNum(euros.value);
       if (!l || !e) { error.textContent = 'Faltan los litros o los €.'; error.hidden = false; return false; }
+      const o = parseNum(odo.value), p = parcial ? parseNum(parcial.value) : null;
       store.update('combustible', (list) => {
         const x = list.find((i) => i.id === id);
         if (!x) return;
+        // El otro combustible de la misma parada comparte cuentakilómetros y parcial
+        const hermanos = Number.isFinite(x.odo)
+          ? list.filter((i) => i.id !== x.id && i.veh === x.veh && i.date === x.date && i.odo === x.odo) : [];
         Object.assign(x, {
           date: date.value || x.date, gasolinera: station.value.trim(), litros: l, euros: e,
-          odo: parseNum(odo.value), km: km ? parseNum(km.value) : (x.km ?? null), lleno: lleno.checked,
+          odo: o, lleno: lleno.checked,
+          km: km ? parseNum(km.value) : (x.fuel === 'gasolina' && parcial ? null : (x.km ?? null)),
           name: `${x.veh === 'coche' ? 'Coche' : 'Furgo'} · ${FUEL_LABEL[x.fuel]} · ${date.value || x.date}`,
+        });
+        if (parcial) x.parcial = p;
+        hermanos.forEach((hm) => {
+          hm.odo = o;
+          if (parcial) { hm.parcial = p; if (hm.fuel === 'gasolina') hm.km = null; }
         });
       });
       return true;
