@@ -3,7 +3,7 @@
 // aunque la notificación no haya llegado. «Visto» los descarta EN ESTE MÓVIL.
 //
 // La hora del aviso se calcula igual que en la Raspberry (avisos.py): inicio del evento
-// (9:00 en los de todo el día) menos la antelación «aviso» en minutos.
+// (9:00 en los de todo el día) menos la antelación de cada aviso, en minutos.
 
 import * as store from '../store.js';
 import { h, sheet, fmtDate } from '../ui.js';
@@ -11,7 +11,12 @@ import { h, sheet, fmtDate } from '../ui.js';
 const KEY = 'casa:avisos-vistos';
 const HORA_TODO_EL_DIA = 9;
 const isAllDay = (e) => e.allDay !== false || !e.startTime;
-const clave = (e) => `${e.id}|${e.start}|${e.startTime || ''}|${e.allDay}|${e.aviso}`;
+const clave = (e, mins) => `${e.id}|${e.start}|${e.startTime || ''}|${e.allDay}|${mins}`;
+// Minutos de antelación de cada aviso: «avisos» (lista) o, en eventos antiguos, «aviso».
+export function listaAvisos(e) {
+  const v = Array.isArray(e && e.avisos) ? e.avisos : [e && e.aviso];
+  return [...new Set(v.filter((m) => Number.isFinite(m) && m >= 0))];
+}
 
 function vistos() { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { return {}; } }
 function marcar(keys) {
@@ -37,9 +42,10 @@ function fin(e) {
 export function activos(now = Date.now()) {
   const v = vistos();
   return (store.get('calendario') || [])
-    .filter((e) => e && e.start && Number.isFinite(e.aviso) && e.aviso >= 0)
-    .map((e) => ({ e, salta: inicio(e) - e.aviso * 60000, key: clave(e) }))
-    .filter((x) => x.salta <= now && fin(x.e) >= now && !v[x.key])
+    .filter((e) => e && e.start && fin(e) >= now)
+    // Una fila por evento con todos sus avisos ya saltados y sin ver («Visto» los marca todos)
+    .map((e) => ({ e, keys: listaAvisos(e).filter((m) => inicio(e) - m * 60000 <= now).map((m) => clave(e, m)).filter((k) => !v[k]) }))
+    .filter((x) => x.keys.length)
     .sort((a, b) => inicio(a.e) - inicio(b.e));
 }
 
@@ -66,7 +72,7 @@ export function mostrar() {
       h('button', {
         type: 'button', class: 'btn small',
         onclick: () => {
-          marcar([x.key]);
+          marcar(x.keys);
           pendientes = pendientes.filter((p) => p !== x);
           if (pendientes.length) pintar(); else abierto && abierto.close();
         },
@@ -75,7 +81,7 @@ export function mostrar() {
   pintar();
   abierto = sheet(lista.length === 1 ? 'Aviso' : `Avisos (${lista.length})`, [box], {
     saveLabel: 'Todo visto',
-    onSave: () => { marcar(pendientes.map((x) => x.key)); return true; },
+    onSave: () => { marcar(pendientes.flatMap((x) => x.keys)); return true; },
     onClose: () => { abierto = null; },
   });
 }

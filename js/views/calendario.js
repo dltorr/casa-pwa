@@ -4,12 +4,14 @@ import * as store from '../store.js';
 import { h, icon, sheet, field, empty, sectionTitle, ymd, fmtDate, today, auditLine } from '../ui.js';
 import { taskRow } from './tareas.js';
 import * as tipos from '../tipos.js';
+import { listaAvisos } from '../components/avisos-activos.js';
 
 const WEEKDAYS = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
 const UPCOMING_MAX = 30;   // cuántos eventos se listan en «Próximos eventos»
 
-// Aviso en el móvil: minutos de antelación (null = sin aviso). Lo manda la Raspberry
-// (contenedor «avisos»). En los eventos de todo el día se cuenta desde las 9:00.
+// Avisos en el móvil: «avisos» = lista de minutos de antelación (y «aviso» = el primero,
+// para la Raspberry antigua). Los manda la Raspberry (contenedor «avisos»). En los eventos
+// de todo el día se cuenta desde las 9:00.
 const AVISOS = [['', 'No avisar'], ['0', 'A la hora'], ['5', '5 min antes'], ['15', '15 min antes'],
   ['30', '30 min antes'], ['60', '1 h antes'], ['120', '2 h antes'], ['1440', '1 día antes'],
   ['2880', '2 días antes'], ['10080', '1 semana antes'], ['otro', 'Otro…']];
@@ -60,7 +62,7 @@ function eventRow(e, day) {
     (() => { const t = tipos.tipo(e.type); return h('span', { class: 'tag', style: tipos.tagStyle(t) }, t.name); })(),
     h('span', { class: 'ev-time' }, timeLabel(e, day)),
     h('span', { class: 'row-title' }, e.title),
-    e.aviso != null ? h('span', { class: 'ev-bell', title: 'Aviso: ' + avisoLabel(e.aviso) }, icon('bell')) : null);
+    listaAvisos(e).length ? h('span', { class: 'ev-bell', title: 'Avisos: ' + listaAvisos(e).map(avisoLabel).join(', ') }, icon('bell')) : null);
 }
 
 function eventSheet(id, day) {
@@ -78,7 +80,7 @@ function eventSheet(id, day) {
   const notes = h('textarea', { rows: '3', placeholder: 'Notas' }, e.notes || '');
 
   const allDay = h('input', { type: 'checkbox', class: 'switch' });
-  allDay.checked = isAllDay(e);
+  allDay.checked = isNew ? false : isAllDay(e);
   const startTime = h('input', { type: 'time', value: e.startTime || '' });
   const endTime = h('input', { type: 'time', value: e.endTime || '' });
   const times = h('div', { class: 'field-row' }, field('Hora inicio', startTime), field('Hora fin (opcional)', endTime));
@@ -86,29 +88,51 @@ function eventSheet(id, day) {
   allDay.addEventListener('change', () => { syncTimes(); if (!allDay.checked && !startTime.value) startTime.focus(); });
   syncTimes();
 
-  // Avisar: preajustes + «Otro…» con número y unidad
-  const cur = e.aviso == null ? '' : String(e.aviso);
-  const isPreset = AVISOS.some(([v]) => v === cur);
-  const aviso = h('select', { value: isPreset ? cur : 'otro' }, AVISOS.map(([v, l]) => h('option', { value: v }, l)));
-  const [uMult] = !isPreset ? [...UNIDADES].reverse().find(([m]) => e.aviso % Number(m) === 0) : ['60'];
-  const otroNum = h('input', { type: 'number', inputmode: 'numeric', min: '0', step: '1', value: !isPreset ? String(e.aviso / Number(uMult)) : '' });
-  const otroUnit = h('select', { value: uMult }, UNIDADES.map(([v, l]) => h('option', { value: v }, l)));
-  const otroRow = h('div', { class: 'field-row' }, field('Cuánto antes', otroNum), field('Unidad', otroUnit));
+  // Avisos encadenados: siempre hay una casilla más en «No avisar»; al elegir un aviso en
+  // la última, aparece otra debajo. Cada casilla: preajustes + «Otro…» con número y unidad.
+  const NOMBRES = ['Avisar', 'Segundo aviso', 'Tercer aviso'];
+  const avisoBox = h('div', { class: 'avisos-box' });
   const avisoHint = h('p', { class: 'hint' });
-  const syncAviso = () => {
-    otroRow.hidden = aviso.value !== 'otro';
-    otroNum.required = aviso.value === 'otro';
-    avisoHint.textContent = aviso.value !== '' && allDay.checked ? 'En los eventos de todo el día se cuenta desde las 9:00.' : '';
-  };
-  aviso.addEventListener('change', () => { syncAviso(); if (aviso.value === 'otro') otroNum.focus(); });
-  allDay.addEventListener('change', syncAviso);
-  syncAviso();
+  let filas = [];
+  function filaAviso(min) {
+    const cur = min == null ? '' : String(min);
+    const isPreset = AVISOS.some(([v]) => v === cur);
+    const sel = h('select', { value: isPreset ? cur : 'otro' }, AVISOS.map(([v, l]) => h('option', { value: v }, l)));
+    const [uMult] = !isPreset ? [...UNIDADES].reverse().find(([m]) => min % Number(m) === 0) : ['60'];
+    const num = h('input', { type: 'number', inputmode: 'numeric', min: '0', step: '1', value: !isPreset ? String(min / Number(uMult)) : '' });
+    const unit = h('select', { value: uMult }, UNIDADES.map(([v, l]) => h('option', { value: v }, l)));
+    const otro = h('div', { class: 'field-row' }, field('Cuánto antes', num), field('Unidad', unit));
+    const lab = h('span');
+    const wrap = h('label', { class: 'field aviso-sel' }, lab, sel);
+    const f = {
+      sel, num, el: h('div', {}, wrap, otro),
+      setNombre: (i) => { lab.textContent = NOMBRES[i] || `Aviso ${i + 1}`; },
+      valor: () => (sel.value === '' ? null
+        : sel.value === 'otro' ? (num.value !== '' && Number(num.value) >= 0 ? Math.round(Number(num.value) * Number(unit.value)) : NaN)
+          : Number(sel.value)),
+    };
+    const sync = () => { otro.hidden = sel.value !== 'otro'; num.required = sel.value === 'otro'; };
+    sel.addEventListener('change', () => { sync(); rehacer(); if (sel.value === 'otro') num.focus(); });
+    sync();
+    return f;
+  }
+  function rehacer() {
+    // Quita las casillas vacías salvo la última y añade una vacía al final si hace falta
+    filas = filas.filter((f, i) => f.sel.value !== '' || i === filas.length - 1);
+    if (!filas.length || filas[filas.length - 1].sel.value !== '') filas.push(filaAviso(null));
+    filas.forEach((f, i) => f.setNombre(i));
+    avisoBox.replaceChildren(...filas.map((f) => f.el));
+    avisoHint.textContent = filas.length > 1 && allDay.checked ? 'En los eventos de todo el día se cuenta desde las 9:00.' : '';
+  }
+  filas = listaAvisos(e).map(filaAviso);
+  rehacer();
+  allDay.addEventListener('change', rehacer);
 
   sheet(isNew ? 'Nuevo evento' : 'Evento', [
     field('Título', title), field('Tipo', type),
     h('label', { class: 'switch-row' }, h('span', {}, 'Todo el día'), allDay),
     field('Desde', start), field('Hasta (opcional)', end), times,
-    field('Avisar', aviso), otroRow, avisoHint,
+    avisoBox, avisoHint,
     field('Notas', notes),
     isNew ? null : auditLine(e),
   ], {
@@ -122,12 +146,12 @@ function eventSheet(id, day) {
         startTime: allDay.checked ? '' : startTime.value,
         endTime: allDay.checked ? '' : endTime.value,
         notes: notes.value,
-        aviso: aviso.value === '' ? null
-          : aviso.value === 'otro' ? Math.round(Number(otroNum.value) * Number(otroUnit.value))
-            : Number(aviso.value),
       };
+      const vals = filas.map((f) => f.valor()).filter((v) => v !== null);
+      if (vals.some((v) => !Number.isFinite(v))) return false;
+      data.avisos = [...new Set(vals)];
+      data.aviso = data.avisos.length ? data.avisos[0] : null;
       if (!data.title || !data.start) return false;
-      if (aviso.value === 'otro' && !(Number(otroNum.value) >= 0 && otroNum.value !== '')) return false;
       if (!data.allDay && !data.startTime) return false;
       // En un solo día, una hora de fin anterior o igual a la de inicio no tiene sentido: se descarta.
       if (!data.end && data.endTime && data.endTime <= data.startTime) data.endTime = '';

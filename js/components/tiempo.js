@@ -2,13 +2,15 @@
 // - Dos vistas: próximas 24 horas o 7 días, en una barra horizontal. Cada columna lleva
 //   la hora o el día, el icono del cielo y la temperatura (en días, máxima y mínima).
 //   Al tocarla se abre el desglose completo debajo de la barra.
-// - Localización por móvil (localStorage), Lezama por defecto; se cambia con un buscador.
+// - Una o varias localidades, cada una en su línea (por móvil, localStorage; Lezama por
+//   defecto), con su hora local a la derecha. Al tocar el nombre se cambia o se añade otra.
 // - Se guarda la última previsión para mostrarla al momento y si no hay red.
 import { h, sheet } from '../ui.js';
 
-const LOC_KEY = 'casa:tiempo-loc';
+const LOCS_KEY = 'casa:tiempo-locs';   // lista de localidades (antes: una sola en 'casa:tiempo-loc')
+const LOC_KEY_OLD = 'casa:tiempo-loc';
 const MODO_KEY = 'casa:tiempo-modo';
-const CACHE_KEY = 'casa:tiempo-cache';
+const CACHE_KEY = 'casa:tiempo-cache2';  // {clave lat,lon: datos}
 const DEFAULT_LOC = { name: 'Lezama', region: 'Bizkaia', lat: 43.2717, lon: -2.8333 };
 const MAX_EDAD = 30 * 60 * 1000;   // se refresca si tiene más de 30 min
 
@@ -146,11 +148,15 @@ function itemsDias(data) {
   });
 }
 
-function elegirLocalizacion(onPick) {
+// Ventana para cambiar una localidad, añadir otra o quitarla.
+// onPick(loc, añadir) · onQuitar (null si es la única)
+function elegirLocalizacion(actual, onPick, onQuitar) {
   const q = h('input', { type: 'search', placeholder: 'Escribe una localidad', autocomplete: 'off', enterkeyhint: 'search' });
+  const anadir = h('input', { type: 'checkbox', class: 'switch' });
   const res = h('div', { class: 'list tiempo-res' });
   const msg = (t) => res.replaceChildren(h('p', { class: 'hint' }, t));
   let s = null;
+  const elegir = (loc) => { onPick(loc, anadir.checked); s.close(); };
   const buscar = async () => {
     const t = q.value.trim();
     if (t.length < 2) { msg('Escribe al menos 2 letras.'); return; }
@@ -164,93 +170,127 @@ function elegirLocalizacion(onPick) {
         const region = [p.admin2 || p.admin1, p.country].filter(Boolean).join(', ');
         return h('button', {
           type: 'button', class: 'row tiempo-op',
-          onclick: () => { onPick({ name: p.name, region: p.admin2 || p.admin1 || p.country || '', lat: p.latitude, lon: p.longitude }); s.close(); },
+          onclick: () => elegir({ name: p.name, region: p.admin2 || p.admin1 || p.country || '', lat: p.latitude, lon: p.longitude }),
         }, h('span', { class: 'row-title' }, p.name), h('span', { class: 'row-desc' }, region));
       }));
     } catch { msg('Sin conexión. Prueba otra vez.'); }
   };
   s = sheet('Localización del tiempo', [
+    h('p', { class: 'hint' }, `Ahora: ${actual.name}${actual.region ? `, ${actual.region}` : ''}`),
+    h('label', { class: 'switch-row' }, h('span', {}, 'Añadir como nueva localidad (si no, cambia esta)'), anadir),
     h('div', { class: 'tiempo-buscar' }, q, h('button', { type: 'button', class: 'btn', onclick: buscar }, 'Buscar')),
     res,
-    h('button', { type: 'button', class: 'btn', onclick: () => { onPick(DEFAULT_LOC); s.close(); } }, `Volver a ${DEFAULT_LOC.name}`),
+    h('div', { class: 'tiempo-acciones' },
+      actual.lat !== DEFAULT_LOC.lat || actual.lon !== DEFAULT_LOC.lon
+        ? h('button', { type: 'button', class: 'btn', onclick: () => elegir(DEFAULT_LOC) }, DEFAULT_LOC.name) : null,
+      onQuitar ? h('button', { type: 'button', class: 'btn danger', onclick: () => { onQuitar(); s.close(); } }, 'Quitar esta línea') : null),
     h('p', { class: 'hint' }, 'Solo cambia en este móvil.'),
   ], { onSave: () => { buscar(); return false; }, saveLabel: 'Buscar' });
 }
 
+const claveLoc = (loc) => `${loc.lat},${loc.lon}`;
+function horaEn(tz) {
+  try { return new Intl.DateTimeFormat('es-ES', { hour: '2-digit', minute: '2-digit', timeZone: tz }).format(new Date()); } catch { return ''; }
+}
+const hhmm = (ms) => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+
 // Devuelve {el, destroy}
 export function tiempoWidget() {
-  let loc = leer(LOC_KEY, DEFAULT_LOC);
+  let locs = leer(LOCS_KEY, null);
+  if (!Array.isArray(locs) || !locs.length) locs = [leer(LOC_KEY_OLD, DEFAULT_LOC)];
   let modo = leer(MODO_KEY, 'horas');
-  let data = leer(CACHE_KEY, null);
-  let cargando = false, fallo = false;
+  const cache = leer(CACHE_KEY, {}) || {};
+  const estado = {};   // clave -> {cargando, fallo}
 
-  const locBtn = h('button', { type: 'button', class: 'tiempo-loc' });
-  const estado = h('span', { class: 'tiempo-estado' });
   const seg = h('div', { class: 'seg tiempo-seg' },
     [['horas', 'Horas'], ['dias', '7 días']].map(([id, label]) => h('button', {
       type: 'button', class: 'seg-btn', 'data-modo': id,
-      onclick: () => { modo = id; guardar(MODO_KEY, modo); sel = null; barra.scrollLeft = 0; pintar(); },
+      onclick: () => { modo = id; guardar(MODO_KEY, modo); lineas.forEach((l) => { l.sel = null; l.barra.scrollLeft = 0; }); pintar(); },
     }, label)));
-  const barra = h('div', { class: 'tiempo-barra' });
-  const det = h('div', { class: 'tiempo-detalle', hidden: true });
-  let sel = null;   // índice de la columna abierta (null = ninguna)
-  const el = h('section', { class: 'tiempo' },
-    h('div', { class: 'tiempo-cab' }, locBtn, seg, estado), barra, det);
+  const el = h('section', { class: 'tiempo' });
+  let lineas = [];
 
-  locBtn.addEventListener('click', () => elegirLocalizacion((nueva) => {
-    loc = nueva; guardar(LOC_KEY, loc); data = null; sel = null; pintar(); actualizar(true);
-  }));
+  const guardarLocs = () => guardar(LOCS_KEY, locs);
+  function crearLineas() {
+    lineas = locs.map((loc, idx) => {
+      const L = { loc, sel: null };
+      L.nombre = h('button', { type: 'button', class: 'tiempo-loc' });
+      L.hora = h('span', { class: 'tiempo-estado' });
+      L.barra = h('div', { class: 'tiempo-barra' });
+      L.det = h('div', { class: 'tiempo-detalle', hidden: true });
+      L.el = h('div', { class: 'tiempo-linea' },
+        h('div', { class: 'tiempo-cab' }, L.nombre, idx === 0 ? seg : null, L.hora), L.barra, L.det);
+      L.nombre.addEventListener('click', () => elegirLocalizacion(L.loc, (nueva, anadir) => {
+        if (anadir) locs.push(nueva); else locs[idx] = nueva;
+        guardarLocs(); crearLineas(); pintar(); actualizar(true);
+      }, locs.length > 1 ? () => { locs.splice(idx, 1); guardarLocs(); crearLineas(); pintar(); } : null));
+      return L;
+    });
+    el.replaceChildren(...lineas.map((l) => l.el));
+  }
 
-  function pintarDetalle(items) {
-    barra.querySelectorAll('.tiempo-col').forEach((b, i) => b.setAttribute('aria-pressed', String(i === sel)));
-    const it = sel != null ? items[sel] : null;
-    det.hidden = !it;
-    if (it) det.replaceChildren(h('div', { class: 'tiempo-det-tit' }, `${it.ico} ${it.titulo}`), detalle(it.det));
+  function pintarLinea(L) {
+    const k = claveLoc(L.loc);
+    const data = cache[k];
+    const st = estado[k] || {};
+    L.nombre.textContent = `📍 ${L.loc.name} ▾`;
+    const valido = data && data.f && data.f.hourly;
+    L.hora.textContent = valido && data.f.timezone ? horaEn(data.f.timezone) : '';
+    if (!valido) {
+      L.det.hidden = true;
+      L.barra.replaceChildren(h('p', { class: 'hint' }, st.cargando ? 'Cargando previsión…' : st.fallo ? 'No se ha podido cargar la previsión.' : ''));
+      return;
+    }
+    let items;
+    try { items = modo === 'dias' ? itemsDias(data) : itemsHoras(data); } catch {
+      L.barra.replaceChildren(h('p', { class: 'hint' }, 'Previsión con datos incompletos.')); L.det.hidden = true; return;
+    }
+    if (L.sel != null && L.sel >= items.length) L.sel = null;
+    const pintarDet = () => {
+      L.barra.querySelectorAll('.tiempo-col').forEach((b, i) => b.setAttribute('aria-pressed', String(i === L.sel)));
+      const it = L.sel != null ? items[L.sel] : null;
+      L.det.hidden = !it;
+      if (it) {
+        L.det.replaceChildren(h('div', { class: 'tiempo-det-tit' }, `${it.ico} ${it.titulo} · ${L.loc.name}`),
+          detalle([...it.det, ['Actualizado', `${st.fallo ? 'sin conexión · ' : ''}${hhmm(data.at)}`]]));
+      }
+    };
+    const scroll = L.barra.scrollLeft;
+    L.barra.replaceChildren(...items.map((it, i) => h('button', {
+      type: 'button', class: 'tiempo-col', title: it.txt,
+      onclick: () => { L.sel = L.sel === i ? null : i; pintarDet(); },
+    }, h('span', { class: 'tiempo-cuando' }, it.cuando), h('span', { class: 'tiempo-ico' }, it.ico), h('span', { class: 'tiempo-temp' }, it.temp))));
+    L.barra.scrollLeft = scroll;
+    pintarDet();
   }
 
   function pintar() {
-    locBtn.textContent = `📍 ${loc.name} ▾`;
     seg.querySelectorAll('.seg-btn').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.modo === modo)));
-    const valido = data && data.key === `${loc.lat},${loc.lon}` && data.f && data.f.hourly;
-    if (!valido) {
-      estado.textContent = '';
-      det.hidden = true;
-      barra.replaceChildren(h('p', { class: 'hint' }, cargando ? 'Cargando previsión…' : fallo ? 'No se ha podido cargar la previsión.' : ''));
-      return;
-    }
-    const d = new Date(data.at);
-    estado.textContent = `${fallo ? 'sin red · ' : ''}${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-    let items;
-    try { items = modo === 'dias' ? itemsDias(data) : itemsHoras(data); } catch {
-      barra.replaceChildren(h('p', { class: 'hint' }, 'Previsión con datos incompletos.')); det.hidden = true; return;
-    }
-    if (sel != null && sel >= items.length) sel = null;
-    const scroll = barra.scrollLeft;
-    barra.replaceChildren(...items.map((it, i) => h('button', {
-      type: 'button', class: 'tiempo-col', title: it.txt,
-      onclick: () => { sel = sel === i ? null : i; pintarDetalle(items); },
-    }, h('span', { class: 'tiempo-cuando' }, it.cuando), h('span', { class: 'tiempo-ico' }, it.ico), h('span', { class: 'tiempo-temp' }, it.temp))));
-    barra.scrollLeft = scroll;
-    pintarDetalle(items);
+    lineas.forEach(pintarLinea);
   }
 
-  async function actualizar(forzar = false) {
-    const valido = data && data.key === `${loc.lat},${loc.lon}`;
-    if (!forzar && valido && Date.now() - data.at < MAX_EDAD) return;
-    if (cargando) return;
-    cargando = true; pintar();
-    const pedida = loc;
+  async function actualizarLoc(loc, forzar) {
+    const k = claveLoc(loc);
+    const data = cache[k];
+    const st = estado[k] || (estado[k] = {});
+    if (st.cargando || (!forzar && data && Date.now() - data.at < MAX_EDAD)) return;
+    st.cargando = true; pintar();
     try {
-      const nuevo = await descargar(pedida);
-      if (pedida !== loc) return;   // se cambió de sitio mientras tanto
-      data = nuevo; fallo = false; guardar(CACHE_KEY, data);
-    } catch { fallo = true; } finally { cargando = false; pintar(); }
+      cache[k] = await descargar(loc); st.fallo = false;
+      // Solo se guardan las localidades en uso
+      const usadas = new Set(locs.map(claveLoc));
+      Object.keys(cache).forEach((c) => { if (!usadas.has(c)) delete cache[c]; });
+      guardar(CACHE_KEY, cache);
+    } catch { st.fallo = true; } finally { st.cargando = false; pintar(); }
   }
+  const actualizar = (forzar = false) => locs.forEach((l) => actualizarLoc(l, forzar && !cache[claveLoc(l)]));
 
+  crearLineas();
   pintar();
   actualizar();
   const timer = setInterval(() => actualizar(), 10 * 60 * 1000);
+  const reloj = setInterval(() => lineas.forEach((L) => { const d = cache[claveLoc(L.loc)]; if (d && d.f && d.f.timezone) L.hora.textContent = horaEn(d.f.timezone); }), 30000);
   const onVis = () => { if (document.visibilityState === 'visible') { actualizar(); pintar(); } };
   document.addEventListener('visibilitychange', onVis);
-  return { el, destroy: () => { clearInterval(timer); document.removeEventListener('visibilitychange', onVis); } };
+  return { el, destroy: () => { clearInterval(timer); clearInterval(reloj); document.removeEventListener('visibilitychange', onVis); } };
 }

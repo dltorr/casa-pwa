@@ -720,3 +720,5 @@ dialog.zoom::backdrop { background: #000; }
 .tiempo-buscar input { flex: 1; }
 .tiempo-res { margin-bottom: 12px; }
 .tiempo-op { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; padding: 10px 12px; border: 0; border-bottom: 1px solid var(--border); background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.tiempo-linea + .tiempo-linea { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--border); }
+.tiempo-acciones { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
