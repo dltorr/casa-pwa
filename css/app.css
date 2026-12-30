@@ -693,3 +693,29 @@ dialog.zoom::backdrop { background: #000; }
 .tipo-colores { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
 .tipo-color { width: 32px; height: 32px; border: 3px solid transparent; border-radius: 50%; cursor: pointer; }
 .tipo-color-in { width: 40px; height: 34px; padding: 0; border: 0; background: none; }
+
+/* ---------- Tiempo (página principal) ---------- */
+.tiempo { margin-bottom: 14px; padding: 10px 10px 4px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--border); }
+.tiempo-cab { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.tiempo-loc { border: 0; background: transparent; color: var(--text); font: inherit; font-weight: 600; padding: 4px 2px; cursor: pointer; }
+.tiempo-estado { font-size: 12px; color: var(--muted); }
+.tiempo-seg { margin-bottom: 6px; }
+.tiempo-lista { max-height: 320px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.tiempo-fila { border-top: 1px solid var(--border); }
+.tiempo-fila:first-child { border-top: 0; }
+.tiempo-fila > summary { list-style: none; display: grid; grid-template-columns: 3.6em 1.8em 3.4em 1fr auto; align-items: center; gap: 6px; padding: 9px 2px; cursor: pointer; font-variant-numeric: tabular-nums; }
+.tiempo-lista.dias .tiempo-fila > summary { grid-template-columns: 4.6em 1.8em 4.2em 1fr auto; }
+.tiempo-fila > summary::-webkit-details-marker { display: none; }
+.tiempo-fila[open] > summary { color: var(--accent); }
+.tiempo-cuando { font-weight: 600; }
+.tiempo-ico { font-size: 20px; line-height: 1; text-align: center; }
+.tiempo-temp { font-weight: 600; }
+.tiempo-temp small { font-weight: 400; color: var(--muted); }
+.tiempo-lluvia, .tiempo-viento { font-size: 13px; color: var(--muted); white-space: nowrap; }
+.tiempo-det { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0 2px 10px; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); font-size: 13px; }
+.tiempo-det dt { color: var(--muted); }
+.tiempo-det dd { margin: 0; text-align: right; }
+.tiempo-buscar { display: flex; gap: 8px; margin-bottom: 10px; }
+.tiempo-buscar input { flex: 1; }
+.tiempo-res { margin-bottom: 12px; }
+.tiempo-op { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; padding: 10px 12px; border: 0; border-bottom: 1px solid var(--border); background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }

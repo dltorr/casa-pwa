@@ -9,6 +9,7 @@
 
 import * as store from '../store.js';
 import { h, icon, sectionTitle, empty, sheet } from '../ui.js';
+import { tiempoWidget } from '../components/tiempo.js';
 
 export const FLOORS = [
   { id: 'abajo', label: 'Piso abajo', src: '/img/plano-abajo.png' },
@@ -325,8 +326,10 @@ export default function render(root, params) {
       : [h('p', { class: 'hint' }, 'Sin habitaciones. Créalas en Más → Ajustes.')]));
   }
 
+  const tiempo = tiempoWidget();
   root.append(h('div', { class: 'view' },
     banner,
+    tiempo.el,
     seg,
     plan,
     sectionTitle('Habitaciones'),
@@ -343,7 +346,7 @@ export default function render(root, params) {
   ];
   const timer = setInterval(drawLayer, 15000);   // "hace X" y apagado por antigüedad
   window.addEventListener('casa:sensores', drawLayer);
-  return () => { unsubs.forEach((u) => u()); clearInterval(timer); window.removeEventListener('casa:sensores', drawLayer); };
+  return () => { unsubs.forEach((u) => u()); clearInterval(timer); tiempo.destroy(); window.removeEventListener('casa:sensores', drawLayer); };
 }
 
 // Se escucha desde que carga el módulo (no solo con la vista abierta), para tener
