@@ -1,6 +1,7 @@
 // Previsión del tiempo (Open-Meteo, sin clave) para la página principal.
-// - Dos vistas: próximas 24 horas o 7 días. Cada fila muestra lo básico (cielo,
-//   temperatura, lluvia y viento) y al tocarla se despliega el resto.
+// - Dos vistas: próximas 24 horas o 7 días, en una barra horizontal. Cada columna lleva
+//   la hora o el día, el icono del cielo y la temperatura (en días, máxima y mínima).
+//   Al tocarla se abre el desglose completo debajo de la barra.
 // - Localización por móvil (localStorage), Lezama por defecto; se cambia con un buscador.
 // - Se guarda la última previsión para mostrarla al momento y si no hay red.
 import { h, sheet } from '../ui.js';
@@ -80,39 +81,41 @@ function detalle(pares) {
     .map(([k, v]) => [h('dt', {}, k), h('dd', {}, v)]));
 }
 
-function filaHoras(data) {
+// Cada elemento: {cuando, ico, txt, temp (texto o nodo), det: [[clave, valor], ...]}
+function itemsHoras(data) {
   const H = data.f.hourly, A = data.a && data.a.hourly;
   const ahora = horaLocalActual(data.f.utc_offset_seconds || 0);
   let i0 = H.time.findIndex((t) => t >= ahora);
   if (i0 < 0) i0 = 0;
-  const filas = [];
+  const out = [];
   for (let i = i0; i < Math.min(i0 + 24, H.time.length); i++) {
     const c = cielo(H.weather_code[i], H.is_day[i] !== 0);
     const ai = A ? A.time.indexOf(H.time[i]) : -1;
-    filas.push(h('details', { class: 'tiempo-fila' },
-      h('summary', {},
-        h('span', { class: 'tiempo-cuando' }, i === i0 ? 'Ahora' : hora(H.time[i])),
-        h('span', { class: 'tiempo-ico', title: c.txt }, c.ico),
-        h('span', { class: 'tiempo-temp' }, `${n0(H.temperature_2m[i])}°`),
-        h('span', { class: 'tiempo-lluvia' }, `💧 ${n0(H.precipitation_probability[i])}%`),
-        h('span', { class: 'tiempo-viento' }, `💨 ${n0(H.wind_speed_10m[i])} ${rumbo(H.wind_direction_10m[i])}`)),
-      detalle([
+    out.push({
+      cuando: i === i0 ? 'Ahora' : hora(H.time[i]),
+      titulo: i === i0 ? 'Ahora' : `A las ${hora(H.time[i])}`,
+      ico: c.ico, txt: c.txt,
+      temp: `${n0(H.temperature_2m[i])}°`,
+      det: [
         ['Cielo', c.txt],
+        ['Temperatura', `${n0(H.temperature_2m[i])}°`],
         ['Sensación térmica', `${n0(H.apparent_temperature[i])}°`],
-        ['Humedad', `${n0(H.relative_humidity_2m[i])} %`],
+        ['Prob. de lluvia', `${n0(H.precipitation_probability[i])} %`],
         ['Lluvia', `${n1(H.precipitation[i])} mm`],
         H.snowfall[i] > 0 ? ['Nieve', `${n1(H.snowfall[i])} cm`] : null,
         ['Viento', `${n0(H.wind_speed_10m[i])} km/h ${rumbo(H.wind_direction_10m[i])}`],
         ['Rachas', `${n0(H.wind_gusts_10m[i])} km/h`],
+        ['Humedad', `${n0(H.relative_humidity_2m[i])} %`],
         ['Nubosidad', `${n0(H.cloud_cover[i])} %`],
         ['Índice UV', n1(H.uv_index[i])],
         ai >= 0 ? ['Calidad del aire', aire(A.european_aqi[ai])] : null,
-      ].filter(Boolean))));
+      ].filter(Boolean),
+    });
   }
-  return filas;
+  return out;
 }
 
-function filaDias(data) {
+function itemsDias(data) {
   const D = data.f.daily, H = data.f.hourly, A = data.a && data.a.hourly;
   return D.time.map((dia, i) => {
     const c = cielo(D.weather_code[i]);
@@ -120,26 +123,26 @@ function filaDias(data) {
     const hum = media(delDia(H.relative_humidity_2m, H.time));
     const nub = media(delDia(H.cloud_cover, H.time));
     const aqi = A ? maximo(delDia(A.european_aqi, A.time)) : null;
-    return h('details', { class: 'tiempo-fila' },
-      h('summary', {},
-        h('span', { class: 'tiempo-cuando' }, nombreDia(dia, i)),
-        h('span', { class: 'tiempo-ico', title: c.txt }, c.ico),
-        h('span', { class: 'tiempo-temp' }, `${n0(D.temperature_2m_max[i])}° `, h('small', {}, `${n0(D.temperature_2m_min[i])}°`)),
-        h('span', { class: 'tiempo-lluvia' }, `💧 ${n0(D.precipitation_probability_max[i])}%`),
-        h('span', { class: 'tiempo-viento' }, `💨 ${n0(D.wind_speed_10m_max[i])} ${rumbo(D.wind_direction_10m_dominant[i])}`)),
-      detalle([
+    const nombre = nombreDia(dia, i);
+    return {
+      cuando: nombre, titulo: nombre, ico: c.ico, txt: c.txt,
+      temp: [h('span', {}, `${n0(D.temperature_2m_max[i])}°`), h('small', {}, `${n0(D.temperature_2m_min[i])}°`)],
+      det: [
         ['Cielo', c.txt],
+        ['Máx. / mín.', `${n0(D.temperature_2m_max[i])}° / ${n0(D.temperature_2m_min[i])}°`],
         ['Sensación térmica', `${n0(D.apparent_temperature_max[i])}° / ${n0(D.apparent_temperature_min[i])}°`],
-        ['Humedad media', hum != null ? `${n0(hum)} %` : null],
+        ['Prob. de lluvia', `${n0(D.precipitation_probability_max[i])} %`],
         ['Lluvia', `${n1(D.precipitation_sum[i])} mm`],
         D.snowfall_sum[i] > 0 ? ['Nieve', `${n1(D.snowfall_sum[i])} cm`] : null,
         ['Viento máx.', `${n0(D.wind_speed_10m_max[i])} km/h ${rumbo(D.wind_direction_10m_dominant[i])}`],
         ['Rachas', `${n0(D.wind_gusts_10m_max[i])} km/h`],
+        ['Humedad media', hum != null ? `${n0(hum)} %` : null],
         ['Nubosidad media', nub != null ? `${n0(nub)} %` : null],
         ['Índice UV máx.', n1(D.uv_index_max[i])],
         ['Sol', `↑ ${hora(D.sunrise[i])} · ↓ ${hora(D.sunset[i])}`],
         aqi != null ? ['Calidad del aire', aire(aqi)] : null,
-      ].filter(Boolean)));
+      ].filter(Boolean),
+    };
   });
 }
 
@@ -184,31 +187,51 @@ export function tiempoWidget() {
   const locBtn = h('button', { type: 'button', class: 'tiempo-loc' });
   const estado = h('span', { class: 'tiempo-estado' });
   const seg = h('div', { class: 'seg tiempo-seg' },
-    [['horas', 'Próximas horas'], ['dias', '7 días']].map(([id, label]) => h('button', {
+    [['horas', 'Horas'], ['dias', '7 días']].map(([id, label]) => h('button', {
       type: 'button', class: 'seg-btn', 'data-modo': id,
-      onclick: () => { modo = id; guardar(MODO_KEY, modo); pintar(); },
+      onclick: () => { modo = id; guardar(MODO_KEY, modo); sel = null; barra.scrollLeft = 0; pintar(); },
     }, label)));
-  const lista = h('div', { class: `tiempo-lista` });
+  const barra = h('div', { class: 'tiempo-barra' });
+  const det = h('div', { class: 'tiempo-detalle', hidden: true });
+  let sel = null;   // índice de la columna abierta (null = ninguna)
   const el = h('section', { class: 'tiempo' },
-    h('div', { class: 'tiempo-cab' }, locBtn, estado), seg, lista);
+    h('div', { class: 'tiempo-cab' }, locBtn, seg, estado), barra, det);
 
   locBtn.addEventListener('click', () => elegirLocalizacion((nueva) => {
-    loc = nueva; guardar(LOC_KEY, loc); data = null; pintar(); actualizar(true);
+    loc = nueva; guardar(LOC_KEY, loc); data = null; sel = null; pintar(); actualizar(true);
   }));
+
+  function pintarDetalle(items) {
+    barra.querySelectorAll('.tiempo-col').forEach((b, i) => b.setAttribute('aria-pressed', String(i === sel)));
+    const it = sel != null ? items[sel] : null;
+    det.hidden = !it;
+    if (it) det.replaceChildren(h('div', { class: 'tiempo-det-tit' }, `${it.ico} ${it.titulo}`), detalle(it.det));
+  }
 
   function pintar() {
     locBtn.textContent = `📍 ${loc.name} ▾`;
     seg.querySelectorAll('.seg-btn').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.modo === modo)));
-    lista.className = `tiempo-lista ${modo}`;
     const valido = data && data.key === `${loc.lat},${loc.lon}` && data.f && data.f.hourly;
     if (!valido) {
       estado.textContent = '';
-      lista.replaceChildren(h('p', { class: 'hint' }, cargando ? 'Cargando previsión…' : fallo ? 'No se ha podido cargar la previsión.' : ''));
+      det.hidden = true;
+      barra.replaceChildren(h('p', { class: 'hint' }, cargando ? 'Cargando previsión…' : fallo ? 'No se ha podido cargar la previsión.' : ''));
       return;
     }
     const d = new Date(data.at);
-    estado.textContent = `${fallo ? 'sin conexión · ' : ''}act. ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-    try { lista.replaceChildren(...(modo === 'dias' ? filaDias(data) : filaHoras(data))); } catch { lista.replaceChildren(h('p', { class: 'hint' }, 'Previsión con datos incompletos.')); }
+    estado.textContent = `${fallo ? 'sin red · ' : ''}${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    let items;
+    try { items = modo === 'dias' ? itemsDias(data) : itemsHoras(data); } catch {
+      barra.replaceChildren(h('p', { class: 'hint' }, 'Previsión con datos incompletos.')); det.hidden = true; return;
+    }
+    if (sel != null && sel >= items.length) sel = null;
+    const scroll = barra.scrollLeft;
+    barra.replaceChildren(...items.map((it, i) => h('button', {
+      type: 'button', class: 'tiempo-col', title: it.txt,
+      onclick: () => { sel = sel === i ? null : i; pintarDetalle(items); },
+    }, h('span', { class: 'tiempo-cuando' }, it.cuando), h('span', { class: 'tiempo-ico' }, it.ico), h('span', { class: 'tiempo-temp' }, it.temp))));
+    barra.scrollLeft = scroll;
+    pintarDetalle(items);
   }
 
   async function actualizar(forzar = false) {
